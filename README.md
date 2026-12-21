@@ -1,1 +1,58 @@
-# Luma
+<p align="center"><img src="docs/luma.svg" width="104" alt="Luma snowflake"></p>
+<h1 align="center">Luma · 浮光</h1>
+<p align="center">A floating radial launcher for Android phones and tablets.</p>
+<p align="center"><a href="README.md">English</a> · <a href="docs/README.zh-CN.md">简体中文</a> · <a href="docs/README.ja.md">日本語</a></p>
+<p align="center">
+  <a href="https://github.com/yukitoketekita/Luma/actions/workflows/build.yml"><img alt="Build" src="https://github.com/yukitoketekita/Luma/actions/workflows/build.yml/badge.svg"></a>
+  <img alt="Android 10+" src="https://img.shields.io/badge/Android-10%2B-427FA8">
+  <a href="LICENSE"><img alt="MIT" src="https://img.shields.io/badge/license-MIT-589BC3"></a>
+</p>
+
+Slide from the snowflake toward an app and lift your finger to open it. Slide back to cancel. Luma arranges six shortcuts around the button and folds them into an arc near an edge or corner.
+
+## Install
+
+Open [Build Luma](https://github.com/yukitoketekita/Luma/actions/workflows/build.yml), select a successful run, and download **Luma-debug** under Artifacts while signed in. Extract the ZIP and install the APK. These are test builds. A different signing key prevents an in-place update. Uninstalling clears your settings.
+
+## Set up
+
+1. Open **Apps** and search by name or package to assign up to six shortcuts.
+2. Open **Overview**, select **Accessibility**, and enable Luma in Android settings.
+3. Choose a shape, color, size and idle opacity under **Style**. The blur option requires Android 12 or later and system support. When unavailable, the background stays clear.
+
+| Gesture | Default action |
+| --- | --- |
+| Tap | Open the menu |
+| Double tap | Show recent apps |
+| Hold for 500 ms | Take a system screenshot |
+| Swipe and release | Launch the highlighted shortcut |
+| Double tap and drag | Move the button anywhere |
+
+Remap the first four actions in **Gestures**. Luma remembers portrait and landscape positions separately. Per-app window sizing is experimental and may be ignored by Android.
+
+## Privacy
+
+The accessibility service draws the overlay and performs user-selected actions. It does not request window contents. Luma queries launchable apps for the picker, stores preferences locally, and requests no Internet permission. Disable the service in Android settings to revoke access.
+
+## Build and test
+
+Use JDK 17, Android SDK 35 and Gradle 8.11.1. The debug APK is written to `app/build/outputs/apk/debug/`.
+
+```sh
+gradle :app:assembleDebug
+```
+
+With Kotlin CLI 2.1.20, run the gesture and layout checks from the project root.
+
+```sh
+kotlinc app/src/main/java/io/github/yukitoketekita/luma/Motion.kt tests/Check.kt -include-runtime -d /tmp/luma-tests.jar
+java -jar /tmp/luma-tests.jar
+```
+
+## Contributing
+
+Please include your Android version, device model, screen orientation and steps to reproduce when reporting a problem.
+
+## License
+
+[MIT](LICENSE) · [Luma source notice](docs/LICENSE-source) · Snowflake adapted from [coolicons](https://github.com/krystonschwarze/coolicons) by Kryston Schwarze under the [MIT license](LICENSE-coolicons).
