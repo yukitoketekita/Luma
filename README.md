@@ -8,7 +8,7 @@
   <a href="LICENSE"><img alt="MIT" src="https://img.shields.io/badge/license-MIT-589BC3"></a>
 </p>
 
-Slide from the snowflake toward an app and lift your finger to open it. Slide back to cancel. Luma arranges six shortcuts around the button and folds them into an arc near an edge or corner.
+Slide from the snowflake toward an app and lift your finger to open it. Slide back to cancel. Luma arranges up to six shortcuts around the button and folds them into an arc near an edge or corner.
 
 ## Install
 
@@ -29,6 +29,14 @@ Open [Build Luma](https://github.com/yukitoketekita/Luma/actions/workflows/build
 | Double tap and drag | Move the button anywhere |
 
 Remap the first four actions in **Gestures**. Luma remembers portrait and landscape positions separately. Per-app window sizing is experimental and may be ignored by Android.
+
+## What's new in 0.9.0
+
+- **App drawer** · Choose apps under **Apps**. Hover over the drawer icon for 0.4 seconds, slide to an app, then release to launch. Hover over an app in the radial menu to choose a window mode.
+- **Background operation** · Open **Overview** to enable the optional foreground notification, restore it after reboot, check battery settings or hide the settings card from Recents.
+- **Optional Shizuku integration** · Start Shizuku (API 13+) and authorize Luma under **Overview → Background operation**. Check Luma’s background access and standby bucket. Only when restricted, you can confirm a change to Luma’s own `RUN_ANY_IN_BACKGROUND` setting. Luma reads the result back. Revoking Shizuku access does not undo a change. Use Android app settings to restrict background use again.
+
+The launcher works without Shizuku. The [Shizuku SDK license](app/src/main/assets/LICENSE-Shizuku.txt) is included in the APK.
 
 ## Privacy
 

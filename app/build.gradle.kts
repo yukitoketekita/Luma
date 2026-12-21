@@ -9,8 +9,8 @@ android {
         applicationId = "io.github.yukitoketekita.luma"
         minSdk = 29
         targetSdk = 35
-        versionCode = 3
-        versionName = "0.3.0"
+        versionCode = 9
+        versionName = "0.9.0"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -18,3 +18,8 @@ android {
     }
 }
 kotlin { jvmToolchain(17) }
+
+dependencies {
+    implementation("dev.rikka.shizuku:api:13.1.5")
+    implementation("dev.rikka.shizuku:provider:13.1.5")
+}

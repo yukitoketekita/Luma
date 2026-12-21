@@ -11,6 +11,8 @@ import android.view.*
 import android.widget.*
 
 val Context.prefs get() = getSharedPreferences("luma", Context.MODE_PRIVATE)
+fun Context.drawerApps()=prefs.getString("drawerApps","").orEmpty().lineSequence()
+    .mapNotNull { ComponentName.unflattenFromString(it) }.distinct().toMutableList()
 fun Context.dp(n: Int) = (resources.displayMetrics.density*n+.5f).toInt()
 fun Context.t(zh: String, en: String, ja: String) = when(resources.configuration.locales[0].language) {
     "zh" -> zh
@@ -37,7 +39,7 @@ class MainActivity : Activity() {
     private val tint get()=tone("#DCEFFF","#243F59")
     private val pages get()=t("概览|快捷应用|手势|外观","Overview|Apps|Gestures|Style","概要|アプリ|操作|外観").split('|')
     private val names get()=t("单击|双击|长按|滑动","Tap|Double tap|Hold|Swipe","タップ|ダブルタップ|長押し|スワイプ").split('|')
-    private val actions get()=t("径向菜单|最近任务|截图|返回|主页|通知栏|快捷设置|锁屏|无操作","Menu|Recents|Screenshot|Back|Home|Notifications|Quick settings|Lock|None","メニュー|履歴|スクリーンショット|戻る|ホーム|通知|クイック設定|ロック|なし").split('|')
+    private val actions get()=t("径向菜单|最近任务|截图|返回|主页|通知栏|快捷设置|锁屏|无操作|应用抽屉","Menu|Recents|Screenshot|Back|Home|Notifications|Quick settings|Lock|None|App drawer","メニュー|履歴|スクリーンショット|戻る|ホーム|通知|クイック設定|ロック|なし|アプリドロワー").split('|')
     private val worker=java.util.concurrent.Executors.newFixedThreadPool(2)
     private val cache=object: android.util.LruCache<ComponentName,Bitmap>(12*1024*1024){
         override fun sizeOf(key:ComponentName,value:Bitmap)=value.allocationByteCount
@@ -105,6 +107,145 @@ class MainActivity : Activity() {
         bar.put(mark(5,muted),dp(17),dp(17),gap=6)
         body.put(bar,gap=7)
     }
+    private val bridge by lazy { ShizukuBridge(this) {
+        if(!isFinishing && !isDestroyed && page==0 && expanded) render()
+    } }
+    private fun manager() {
+        val intent=packageManager.getLaunchIntentForPackage("moe.shizuku.privileged.api")
+        val guide=Intent(Intent.ACTION_VIEW,android.net.Uri.parse("https://shizuku.rikka.app/guide/setup/"))
+        if(intent!=null) launchSettings(intent,guide) else launchSettings(guide)
+    }
+    private fun shizukuPanel() {
+        val state=bridge.state
+        val report=bridge.report
+        val ready=state==BridgeState.READY
+        val label=when(state) {
+            BridgeState.OFFLINE -> t("未连接","Disconnected","未接続")
+            BridgeState.OLD -> t("需升级","Update","更新が必要")
+            BridgeState.PERMISSION -> t("申请授权","Authorize","許可")
+            BridgeState.READY -> if(bridge.busy) t("检查中…","Checking…","確認中…") else t("已授权 · 检查","Check now","許可済み・確認")
+        }
+        val text=when {
+            state==BridgeState.OFFLINE -> t("打开 Shizuku 启动服务。未安装时打开官方指南。","Open Shizuku or its setup guide.","Shizuku または設定ガイドを開きます。")
+            state==BridgeState.OLD -> t("需要 Shizuku API 13 或以上。","Requires Shizuku API 13+.","API 13 以上が必要です。")
+            state==BridgeState.PERMISSION && bridge.denied -> t("请在 Shizuku 的已授权应用中允许浮光。","Allow Luma in Shizuku.","Shizuku で浮光を許可してください。")
+            !ready -> t("可选高级权限。授权后检查浮光，修改前另行确认。","Optional elevated access. Changes require separate confirmation.","任意の権限です。変更前に再確認します。")
+            bridge.error -> t("未确认成功。重新检查或在系统应用信息中设置。","Could not verify. Recheck or use system settings.","確認できません。再確認するかシステム設定を開いてください。")
+            else -> t("检查浮光的后台权限和待机分组。","Check background access and standby bucket.","バックグラウンド権限と待機状態を確認します。")
+        }
+        row("Shizuku",label,text) {
+            when {
+                ready -> bridge.runCheck(false)
+                state==BridgeState.PERMISSION && !bridge.denied -> bridge.request()
+                else -> manager()
+            }
+        }
+        if(!ready || report==null || bridge.busy) return
+        val bucket=when(report.bucket) {
+            5 -> t("豁免","Exempt","除外")
+            10 -> t("活跃","Active","アクティブ")
+            20 -> t("工作集","Working set","作業中")
+            30 -> t("常用","Frequent","頻繁")
+            40 -> t("很少使用","Rare","低頻度")
+            45 -> t("受限","Restricted","制限")
+            50 -> t("未使用","Never","未使用")
+            else -> t("未知","Unknown","不明")
+        }
+        val mode=when(report.mode) {
+            BackgroundMode.ALLOWED -> if(report.verified) t("已放开并复核","Verified","確認済み") else t("允许","Allowed","許可")
+            BackgroundMode.LIMITED -> t("受限","Restricted","制限")
+            BackgroundMode.UID_LIMITED -> t("UID 受限","UID restricted","UID 制限")
+            BackgroundMode.UNKNOWN -> t("无法读取","Unknown","不明")
+        }
+        val line=t("后台运行 $mode   ·   待机分组 $bucket","Background $mode   ·   Standby $bucket","バックグラウンド $mode   ·   待機 $bucket")
+        body.put(txt(line,14,accent,true).apply {pad(10,9)},gap=4)
+        if(report.mode==BackgroundMode.LIMITED || report.mode==BackgroundMode.UID_LIMITED) {
+            val allow=t("允许浮光后台运行","Allow Luma in background","浮光のバックグラウンド実行を許可")
+            body.put(pill(allow,true) {
+                AlertDialog.Builder(this).setTitle(allow)
+                    .setMessage(t("使用 Shizuku 将浮光自己的 RUN_ANY_IN_BACKGROUND 设为允许。可能增加耗电，可在系统应用信息中重新限制。不会修改其他应用或电池优化名单。","Allow RUN_ANY_IN_BACKGROUND for Luma only. This may increase battery use. You can restrict it again in system app settings.","浮光のみバックグラウンド実行を許可します。消費電力が増える場合があります。システム設定で元に戻せます。"))
+                    .setNegativeButton(android.R.string.cancel,null)
+                    .setPositiveButton(android.R.string.ok) { _,_ -> bridge.runCheck(true) }.show()
+            },gap=6)
+        }
+    }
+    private var expanded=false
+    private fun setTaskVisibility() {
+        try {
+            val hidden=prefs.getBoolean(HIDE,false)
+            getSystemService(ActivityManager::class.java).appTasks.forEach {it.setExcludeFromRecents(hidden)}
+        } catch (_:RuntimeException) {
+            Toast.makeText(this,t("系统拒绝更改任务卡片","Task visibility unchanged","タスクの変更に失敗しました"),Toast.LENGTH_SHORT).show()
+        }
+    }
+    private fun requestNotice() {
+        if(Build.VERSION.SDK_INT>=33 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS),801)
+        } else notificationSettings()
+    }
+    private fun appInfo()=Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,android.net.Uri.parse("package:$packageName"))
+    private fun launchSettings(vararg choices:Intent) {
+        for(choice in choices) {
+            try { startActivity(choice); return } catch(_:ActivityNotFoundException){} catch(_:SecurityException){}
+        }
+        Toast.makeText(this,t("请在系统设置中打开浮光的应用信息","Open Luma in system settings","設定からアプリ情報を開いてください"),Toast.LENGTH_LONG).show()
+    }
+    private fun notificationSettings() {
+        launchSettings(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE,packageName),appInfo())
+    }
+    private fun backgroundPanel() {
+        val wanted=prefs.getBoolean(RESIDENT,false)
+        val granted=accessGranted()
+        val active=Resident.running
+        val status=when {
+            !granted -> t("需无障碍权限","Needs access","権限が必要")
+            !wanted -> t("未开启","Off","オフ")
+            active -> t("前台运行中","Running","常駐中")
+            Resident.failed -> t("启动受限","Blocked","起動制限")
+            else -> t("等待启动","Pending","待機中")
+        }
+        row(t("后台保活","Background operation","バックグラウンド"),status,
+            if(expanded) t("收起设置","Collapse","閉じる") else t("Shizuku、常驻通知、电池与最近任务","Notification, startup, battery and recents","通知・起動・電池・履歴")) {
+            expanded=!expanded;render()
+        }
+        if(!expanded) return
+        shizukuPanel()
+        toggle(t("前台常驻","Foreground service","常駐サービス"),RESIDENT,
+            t("通知可暂停悬浮键或停止常驻。可能增加耗电。","Pause the button or stop the service from its notification. May use more battery.","通知から一時停止・常駐停止ができます。消費電力が増える場合があります。"))
+        if(!granted) row(t("无障碍服务","Accessibility","ユーザー補助"),t("去开启","Enable","有効化")) {
+            launchSettings(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+        } else if(wanted && !active) row(t("重新启动常驻","Retry service","常駐を再試行"),t("重试","Retry","再試行")) { syncResident();render() }
+        val allowed=noticeAllowed()
+        row(t("通知权限","Notifications","通知"),if(allowed) t("已允许","Allowed","許可") else t("去设置","Settings","設定")) {
+            notificationSettings()
+        }
+        toggle(t("开机恢复常驻","Restore after boot","起動時に常駐を再開"),BOOT,
+            t("需开启前台常驻并保留无障碍授权。","Requires foreground mode and accessibility access.","常駐とユーザー補助の許可が必要です。"))
+        val exempt=getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(packageName)
+        val restricted=getSystemService(ActivityManager::class.java).isBackgroundRestricted
+        row(t("电池优化","Battery optimization","電池の最適化"),
+            if(exempt) t("已豁免","Exempt","対象外") else t("申请豁免","Request","申請"),
+            t("由系统确认，豁免后可能增加耗电。","Requires approval and may increase battery use.","許可が必要です。消費電力が増える可能性があります。")) {
+            val settings=Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+            if(exempt) launchSettings(settings,appInfo())
+            else launchSettings(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,android.net.Uri.parse("package:$packageName")),settings,appInfo())
+        }
+        row(t("后台运行限制","Background limits","バックグラウンド制限"),
+            if(restricted) t("受限","Restricted","制限中") else t("应用信息","App info","アプリ情報"),
+            t("在电池设置中选择无限制；如有自启动或后台运行开关，也请允许。","Choose unrestricted battery use and allow auto-start where available.","電池の制限なしを選び、自動起動があれば許可してください。")) {
+            launchSettings(appInfo())
+        }
+        toggle(t("隐藏最近任务卡片","Hide from recents","履歴から非表示"),HIDE,
+            t("保留桌面图标和常驻通知。","Keeps the launcher icon and notification.","ホームのアイコンと通知は残ります。"))
+        val ready=Light.connected && Light.attached
+        row(t("悬浮键自检","Button check","ボタンの確認"),if(ready) t("重新加载","Reload","再読込") else t("恢复显示","Restore","復元"),
+            if(ready) t("已连接并显示","Connected and visible","表示中") else if(!Light.connected) t("无障碍未连接，请检查系统开关","Check accessibility settings","ユーザー補助を確認してください") else t("当前未显示","Not visible","非表示")) {
+            if(!Light.connected) launchSettings(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+            else if(!prefs.getBoolean("enabled",true)) prefs.edit().putBoolean("enabled",true).apply()
+            else Light.reload?.invoke()
+            render()
+        }
+    }
     private fun toggle(name:String,key:String,desc:String="") {
         val bar=stack(true).apply {background=box(card,18);pad(18,12)}
         val texts=stack()
@@ -112,11 +253,21 @@ class MainActivity : Activity() {
         if(desc.isNotEmpty()) texts.put(txt(desc,13,muted),gap=4)
         bar.put(texts,0,-2,1f)
         val sw=Switch(this).apply {
-            isChecked=prefs.getBoolean(key,true)
+            isChecked=prefs.getBoolean(key,key !in setOf("drawerRing",RESIDENT,HIDE))
             contentDescription=name
             thumbTintList=android.content.res.ColorStateList.valueOf(if(isChecked) accent else muted)
             trackTintList=android.content.res.ColorStateList.valueOf(tint)
-            setOnCheckedChangeListener { _,v -> prefs.edit().putBoolean(key,v).apply(); render() }
+            setOnCheckedChangeListener { _,v ->
+                prefs.edit().putBoolean(key,v).apply()
+                when(key) {
+                    HIDE -> setTaskVisibility()
+                    RESIDENT -> {
+                        syncResident()
+                        if(v && !noticeAllowed()) requestNotice()
+                    }
+                }
+                render()
+            }
         }
         bar.put(sw,-2)
         bar.click {sw.toggle()}
@@ -170,6 +321,7 @@ class MainActivity : Activity() {
         if(night) setTheme(android.R.style.Theme_Material_NoActionBar)
         super.onCreate(state)
         page=state?.getInt("page")?:0
+        expanded=state?.getBoolean("expanded")?:false
         root=stack(wide).apply {setBackgroundColor(bg)}
         nav=stack(!wide).apply {background=box(card,if(wide) 24 else 0);pad(if(wide) 10 else 4,10)}
         body=stack()
@@ -183,6 +335,7 @@ class MainActivity : Activity() {
         }
         setContentView(root)
         setupInsets()
+        bridge.listen()
     }
     @Suppress("DEPRECATION")
     private fun setupInsets() {
@@ -199,9 +352,16 @@ class MainActivity : Activity() {
             w
         }
     }
-    override fun onSaveInstanceState(out:Bundle) {out.putInt("page",page);super.onSaveInstanceState(out)}
-    override fun onResume() {super.onResume();render()}
-    override fun onDestroy() {worker.shutdownNow();cache.evictAll();super.onDestroy()}
+    override fun onSaveInstanceState(out:Bundle) {out.putInt("page",page);out.putBoolean("expanded",expanded);super.onSaveInstanceState(out)}
+    override fun onResume() {
+        super.onResume()
+        setTaskVisibility()
+        if(prefs.getBoolean(RESIDENT,false)) syncResident()
+        Resident.changed={ if(!isFinishing && !isDestroyed && page==0) render() }
+        render()
+    }
+    override fun onPause() {Resident.changed=null;super.onPause()}
+    override fun onDestroy() {bridge.close();worker.shutdownNow();cache.evictAll();super.onDestroy()}
     private fun navigate(i:Int) {
         if(i==page) {scroll.smoothScrollTo(0,0);return}
         page=i;render(true)
@@ -229,7 +389,7 @@ class MainActivity : Activity() {
         }
         if(wide) {
             nav.put(View(this),-1,0,1f)
-            nav.put(txt("Luma   0.3.0",12,muted).apply {pad(14)})
+            nav.put(txt("Luma   0.9.0",12,muted).apply {pad(14)})
         }
         val pad=maxOf(dp(if(wide) 22 else 18),(resources.displayMetrics.widthPixels-dp(if(wide) 960 else 680))/2)
         body.setPadding(pad,dp(14),pad,dp(32))
@@ -240,13 +400,25 @@ class MainActivity : Activity() {
         body.put(top)
         when(page) {
             0 -> { hero();toggle(t("显示悬浮键","Show floating button","ボタンを表示"),"enabled")
+                backgroundPanel()
                 heading(pages[1],t("管理全部","Manage","編集")){navigate(1)}
                 tiles(true)
                 heading(pages[2],t("自定义","Customize","編集")){navigate(2)}
                 gestureRows()
             }
             1 -> { body.put(txt(t("菜单随位置展开，居中时从顶部顺时针排列。点击图标可更换应用或设置小窗。","The menu adapts to the button position. Tap to replace an app or set window mode.","位置に応じて配置します。タップで変更や小窓設定ができます。"),14,muted),gap=10)
-                tiles(false);preview()
+                tiles(false)
+                heading(t("应用抽屉","App drawer","アプリドロワー"))
+                row(t("管理抽屉应用","Manage apps","アプリを管理"),drawerApps().size.toString(),
+                    t("点选添加，再点移除。滑到抽屉停留 0.4 秒，继续滑向应用松手启动。","Tap to add or remove. Hover on the drawer for 0.4 s, then slide to an app.","タップで追加・解除。ドロワーで0.4秒待ち、アプリへ滑らせて離します。")) { pick(-1) }
+                toggle(t("在径向菜单显示抽屉","Show drawer in radial menu","メニューにドロワーを表示"),"drawerRing")
+                heading(t("启动方式","Launch mode","起動方法"))
+                toggle(t("悬停选择小窗或全屏","Hold to choose window mode","長押しで表示方法を選択"),"hoverWindow",
+                    t("选中应用后停留 0.4 秒，滑向蓝色小窗或紫色全屏图标松手。滑到空白处松手取消。",
+                      "Hold for 0.4 s, then slide to blue for a window or purple for full screen. Release elsewhere to cancel.",
+                      "0.4秒待ち、青の小窓か紫の全画面に滑らせて離します。余白でキャンセル。"))
+                distances()
+                preview()
             }
             2 -> { heading(t("触发动作","Actions","アクション"));gestureRows()
                 heading(t("移动与选择","Moving & selecting","移動と選択"))
@@ -404,21 +576,51 @@ class MainActivity : Activity() {
             else t("系统模糊未启用，选模糊时将显示透明背景","Blur unavailable. Using a clear background.","ぼかしが無効なため透明になります")
         options(t("背景","Background","背景"),"back",t("透明|浅色玻璃|背景模糊","Clear|Glass|Blur","なし|ガラス|ぼかし").split('|'),2,hint)
         if(blur && prefs.getInt("back",2)==2) options(t("模糊强度","Blur strength","ぼかしの強さ"),"blurPower",t("轻柔|标准|强","Soft|Medium|Strong","弱|中|強").split('|'),1)
+        options(t("选应用时雪花旋转","Snowflake while selecting","選択中の雪の回転"),"spin",
+            t("顺时针|逆时针|关闭","Clockwise|Counterclockwise|Off","時計回り|反時計回り|オフ").split('|'))
         options(t("展开动画","Animation","アニメーション"),"speed",t("轻柔|快速|关闭","Smooth|Fast|Off","なめらか|速い|オフ").split('|'))
         preview()
     }
+    private fun distances() {
+        heading(t("滑动距离","Swipe distance","スワイプ距離"))
+        val panel=stack().apply {background=box(card);pad(16)}
+        val radius=SeekBar(this).apply {min=80;max=300;progress=prefs.getInt("radius",180)}
+        val trigger=SeekBar(this).apply {min=25;max=100;progress=prefs.getInt("trigger",40)}
+        val ring=txt("",15,ink,true)
+        val reach=txt("",15,ink,true)
+        fun update() {
+            ring.text=t("图标距离","Icon radius","アイコン距離")+"   "+radius.progress+" dp"
+            reach.text=t("滑动选中","Select after","選択距離")+"   "+trigger.progress+"%  ·  "+(radius.progress*trigger.progress+50)/100+" dp"
+        }
+        val listener=object:SeekBar.OnSeekBarChangeListener {
+            override fun onStartTrackingTouch(v:SeekBar) {}
+            override fun onStopTrackingTouch(v:SeekBar) {}
+            override fun onProgressChanged(v:SeekBar,p:Int,user:Boolean) {
+                update()
+                if(user) prefs.edit().putInt(if(v===radius) "radius" else "trigger",p).apply()
+            }
+        }
+        radius.setOnSeekBarChangeListener(listener)
+        trigger.setOnSeekBarChangeListener(listener)
+        update()
+        panel.put(ring);panel.put(radius,-1,dp(46))
+        panel.put(reach,gap=8);panel.put(trigger,-1,dp(46))
+        panel.put(txt(t("空间不足时自动缩短半径，选中距离按实际半径计算。","The radius shrinks to fit. Selection scales with it.","画面に合わせて半径と選択距離を調整します。"),13,muted))
+        body.put(panel,gap=10)
+    }
     private fun tiles(compact:Boolean) {
         val columns=if(wide && compact) 6 else 3
-        repeat(6/columns) { r ->
+        val slots=(0 until 6).filter {slot(it)!=null}.toMutableList()
+        (0 until 6).firstOrNull {slot(it)==null}?.let {slots.add(it)}
+        slots.chunked(columns).forEachIndexed { r,group ->
             val line=stack(true)
-            repeat(columns) { col ->
-                val i=r*columns+col
+            group.forEachIndexed { col,i ->
                 val component=slot(i)
                 val cell=stack().apply {
                     gravity=Gravity.CENTER;pad(4,14);background=box(card)
                     click { if(component==null) pick(i) else edit(i,component) }
                 }
-                if(!compact) cell.put(txt("0${i+1}",12,muted,true),-2)
+                if(!compact) cell.put(txt("0${r*columns+col+1}",12,muted,true),-2)
                 val side=dp(if(compact) 42 else 52)
                 val v=if(component==null) FrameLayout(this).apply {background=box(tint,18);pad(10);addView(mark(4,accent))} else ImageView(this).also { loadIcon(it,component) }
                 cell.put(v,side,side,gap=if(compact) 0 else 8)
@@ -434,14 +636,14 @@ class MainActivity : Activity() {
     private fun edit(i:Int,app:ComponentName) {
         val (d,content)=sheet(label(i))
         val key="free:"+app.packageName
-        t("更换应用|系统默认启动|请求小窗启动（实验）|移除应用","Replace app|System default|Request window (beta)|Remove","変更|標準起動|小窓（試験）|解除").split('|').forEachIndexed { n,s ->
-            val checked=n==(if(prefs.getBoolean(key,false)) 2 else 1)
+        t("更换应用|系统默认启动|小窗启动（实验）|小窗启动 · 新任务（可能多开）|移除应用","Replace app|System default|Window (beta)|Window in new task (may duplicate)|Remove","変更|標準起動|小窓（試験）|別タスクで小窓（重複あり）|解除").split('|').forEachIndexed { n,s ->
+            val checked=n==(if(!prefs.getBoolean(key,false)) 1 else if(prefs.getBoolean("separate:"+app.packageName,false)) 3 else 2)
             content.put(txt(s,16,if(checked) accent else ink,true).apply {
                 pad(14);if(checked) background=box(tint)
                 click {
                     d.dismiss()
                     if(n==0) pick(i) else {
-                        if(n==3) prefs.edit().remove("slot$i").apply() else prefs.edit().putBoolean(key,n==2).apply()
+                        if(n==4) prefs.edit().remove("slot$i").apply() else prefs.edit().putBoolean(key,n>=2).putBoolean("separate:"+app.packageName,n==3).apply()
                         render()
                     }
                 }
@@ -467,7 +669,9 @@ class MainActivity : Activity() {
     }
     private data class App(val name:String,val id:ComponentName)
     private fun pick(i:Int) {
-        val (dialog,container)=sheet(t("选择应用","Select an app","アプリを選ぶ")+"   0${i+1}")
+        val drawer=i<0
+        val chosen=drawerApps()
+        val (dialog,container)=sheet(if(drawer) t("管理抽屉应用","Manage drawer","ドロワーを編集") else t("选择应用","Select an app","アプリを選ぶ")+"   0${i+1}")
         val search=EditText(this).apply {
             background=box(bg,16);pad(14,12);setSingleLine();setTextColor(ink);textSize=16f
             hint=t("搜索名称或包名","Search name or package","名前・パッケージで検索");setHintTextColor(muted)
@@ -480,7 +684,7 @@ class MainActivity : Activity() {
         val list=ListView(this).apply {divider=null;isVerticalScrollBarEnabled=true}
         val empty=txt(t("正在载入应用…","Loading…","読み込み中…"),15,muted).apply {gravity=Gravity.CENTER}
         holder.addView(list);holder.addView(empty);list.emptyView=empty
-        frame.put(holder,-1,dp((resources.configuration.screenHeightDp-220).coerceIn(140,510)),gap=8)
+        frame.put(holder,-1,dp((resources.configuration.screenHeightDp-(if(drawer) 280 else 220)).coerceIn(140,510)),gap=8)
         var apps=listOf<App>()
         var filtered=apps
         class Cells(val icon:ImageView,val title:TextView,val pkg:TextView,val check:View)
@@ -504,14 +708,31 @@ class MainActivity : Activity() {
                 }
                 val views=item.tag as Cells
                 views.title.text=app.name;views.pkg.text=app.id.packageName
-                views.check.visibility=if(slot(i)==app.id) View.VISIBLE else View.INVISIBLE
+                views.check.visibility=if(if(drawer) app.id in chosen else slot(i)==app.id) View.VISIBLE else View.INVISIBLE
                 loadIcon(views.icon,app.id)
                 return item
             }
         }
+        if(drawer) {
+            dialog.setOnDismissListener { if(!isDestroyed && !isFinishing) render() }
+            frame.put(pill(t("完成","Done","完了"),true){dialog.dismiss()},gap=6)
+        }
         list.adapter=adapter
         list.setOnItemClickListener { _,_,index,_ ->
-            prefs.edit().putString("slot$i",filtered[index].id.flattenToString()).apply()
+            if(drawer) {
+                val id=filtered[index].id
+                if(!chosen.remove(id)) chosen.add(id)
+                prefs.edit().putString("drawerApps",chosen.joinToString("\n"){it.flattenToString()}).apply()
+                adapter.notifyDataSetChanged()
+                return@setOnItemClickListener
+            }
+            val apps=(0 until 6).mapNotNull { k ->
+                if(k==i && slot(k)!=null) filtered[index].id else slot(k)
+            }.toMutableList()
+            if(slot(i)==null) apps.add(filtered[index].id)
+            prefs.edit().apply {
+                repeat(6) { k -> putString("slot$k",apps.getOrNull(k)?.flattenToString()) }
+            }.apply()
             dialog.dismiss();render()
         }
         fun filter() {
@@ -532,7 +753,7 @@ class MainActivity : Activity() {
                 .distinctBy {it.id}.sortedWith { a,b -> collator.compare(a.name,b.name) }
             runOnUiThread {
                 if(!isDestroyed && dialog.isShowing) {
-                    apps=found;empty.text=t("没有匹配的应用","No apps found","見つかりません");filter()
+                    apps=if(drawer) found.sortedByDescending {it.id in chosen} else found;empty.text=t("没有匹配的应用","No apps found","見つかりません");filter()
                 }
             }
         }

@@ -2,7 +2,7 @@ package io.github.yukitoketekita.luma
 
 import kotlin.math.*
 
-enum class Action { MENU, RECENTS, SHOT, BACK, HOME, SHADE, QUICK, LOCK, OFF }
+enum class Action { MENU, RECENTS, SHOT, BACK, HOME, SHADE, QUICK, LOCK, OFF, DRAWER }
 enum class Phase { IDLE, FIRST, WAITING, SECOND, DRAG, SELECT, DONE }
 
 class Motion {
@@ -30,7 +30,7 @@ class Motion {
 }
 
 data class Point(val x: Float, val y: Float)
-class Fan private constructor(val origin:Point,val radius:Float,val items:List<Point>,val step:Float) {
+class Fan private constructor(val origin:Point,val radius:Float,val items:List<Point>,val step:Float,val trigger:Float=.40f) {
     constructor(origin:Point,radius:Float,right:Boolean,n:Int=6):this(origin,radius,List(n){i ->
         val angle=Math.toRadians(-75.0+150.0*i/(n-1))
         Point(origin.x+(if(right) -1 else 1)*radius*cos(angle).toFloat(),origin.y+radius*sin(angle).toFloat())
@@ -42,7 +42,8 @@ class Fan private constructor(val origin:Point,val radius:Float,val items:List<P
             Point(cos(theta).toFloat(),sin(theta).toFloat())
         }
         // Sample the continuous visible arc, including runs crossing zero degrees.
-        fun layout(o:Point,width:Float,height:Float,maxRadius:Float,pad:Float):Fan {
+        fun layout(o:Point,width:Float,height:Float,maxRadius:Float,pad:Float,n:Int=6,trigger:Float=.40f):Fan {
+            require(n in 1..7)
             val cap=min(maxRadius,(min(width,height)-2*pad)*.49f)
             var best:Fan?=null
             var bestScore=-1f
@@ -59,16 +60,20 @@ class Fan private constructor(val origin:Point,val radius:Float,val items:List<P
                     if(run>count) {count=run;start=a-run+1}
                     if(count==360) break
                 }
-                if(count<6) continue
+                if(count<max(2,n)) continue
                 val full=count==360
-                val step=if(full) 60f else min(48f,(count-1)/5f)
-                val first=if(full) -90f else start+(count-1-5*step)/2
-                val points=List(6) { i ->
+                val step=when {
+                    n==1 -> 100f
+                    full -> 360f/n
+                    else -> min(360f/n,(count-1f)/(n-1))
+                }
+                val first=if(full) -90f else start+(count-1-(n-1)*step)/2
+                val points=List(n) { i ->
                     val a=Math.toRadians((first+i*step).toDouble())
                     Point(o.x+r*cos(a).toFloat(),o.y+r*sin(a).toFloat())
                 }
                 val ordered=if(!full && points.first().y>points.last().y+1f) points.reversed() else points
-                val candidate=Fan(o,r,ordered,step)
+                val candidate=Fan(o,r,ordered,step,trigger)
                 val score=min(candidate.chord,pad*2.15f)+.09f*r
                 if(score>bestScore) {bestScore=score;best=candidate}
                 if(full) break
@@ -80,11 +85,53 @@ class Fan private constructor(val origin:Point,val radius:Float,val items:List<P
         val dx = x - origin.x
         val dy = y - origin.y
         val dist = hypot(dx, dy)
-        if (dist < radius * .40f) return -1
+        if (dist + .001f < radius * (if(slide) trigger else .4f)) return -1
         val factor = if (slide) radius / dist else 1f
         fun error(i: Int) = hypot(origin.x + dx*factor - items[i].x, origin.y + dy*factor - items[i].y)
         val best = items.indices.minBy { error(it) }
-        val limit=if(slide) chord*.54f else min(radius*.30f,chord*.50f)
+        val limit=if(slide) max(chord*.54f,2f*radius*sin(Math.toRadians(step/4.0)).toFloat()+.001f) else min(radius*.30f,chord*.50f)
         return if (error(best) <= limit) best else -1
+    }
+}
+
+// A stable pair of targets, anchored at the finger even when the swipe
+// threshold is much smaller than the radius of the application ring.
+class WindowPair(val anchor:Point, origin:Point, app:Point, w:Float,h:Float,unit:Float) {
+    val r=minOf(unit*24,min(w,h)*.135f)
+    val items:List<Point>
+    init {
+        val pad=min(2.2f*r,min(w,h)*.19f)
+        val gap=1.38f*r
+        fun pair(dx:Float,dy:Float):List<Point> {
+            val sx=abs(dy)*gap
+            val sy=abs(dx)*gap
+            val x=(anchor.x+dx*r*2.85f).coerceIn(pad+sx,w-pad-sx)
+            val y=(anchor.y+dy*r*2.85f).coerceIn(pad+sy,h-pad-sy)
+            return listOf(Point(x-sx,y-sy),Point(x+sx,y+sy))
+        }
+        fun Point.dist(q:Point)=hypot(x-q.x,y-q.y)
+        items=listOf(pair(0f,-1f),pair(0f,1f),pair(1f,0f),pair(-1f,0f)).maxBy { pair ->
+            pair.minOf {min(it.dist(anchor),3*r)}*4 +
+                pair.minOf {min(it.dist(origin),3*r)} +
+                pair.minOf {min(it.dist(app),2.6f*r)}
+        }
+    }
+    fun hit(x:Float,y:Float):Int = items.indexOfFirst {hypot(x-it.x,y-it.y)<=r*1.28f}
+}
+
+fun restoreRequested(boot:Boolean,upgrade:Boolean,enabled:Boolean,onBoot:Boolean)=
+    enabled && (upgrade || (boot && onBoot))
+
+enum class BackgroundMode { ALLOWED, LIMITED, UID_LIMITED, UNKNOWN }
+fun parseBackground(raw:String):BackgroundMode {
+    val entries=Regex("""(?im)^\s*(Uid mode:\s*)?RUN_ANY_IN_BACKGROUND:\s*(\w+)""")
+        .findAll(raw).map { (it.groupValues[1].isNotEmpty()) to it.groupValues[2].lowercase() }.toList()
+    val restricted=setOf("ignore","deny","errored","foreground")
+    return when {
+        entries.any {it.first && it.second in restricted} -> BackgroundMode.UID_LIMITED
+        entries.any {!it.first && it.second in restricted} -> BackgroundMode.LIMITED
+        entries.isNotEmpty() && entries.all {it.second=="allow"} -> BackgroundMode.ALLOWED
+        entries.isEmpty() && raw.lineSequence().any {it.trim()=="Default mode: allow"} -> BackgroundMode.ALLOWED
+        else -> BackgroundMode.UNKNOWN
     }
 }

@@ -8,12 +8,14 @@ import android.graphics.*
 import android.os.*
 import android.view.*
 import android.view.accessibility.AccessibilityEvent
-import android.widget.Toast
+import android.widget.*
 import kotlin.math.*
 import android.view.WindowManager.LayoutParams as LP
 
 class Light : AccessibilityService(), SharedPreferences.OnSharedPreferenceChangeListener {
     companion object {
+        var attached=false
+        var reload:(()->Unit)?=null
         var connected=false
         var preview: (() -> Unit)?=null
     }
@@ -45,14 +47,31 @@ class Light : AccessibilityService(), SharedPreferences.OnSharedPreferenceChange
     private fun buzz() { if(haptic) dot?.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK) }
     override fun onAccessibilityEvent(e: AccessibilityEvent?) {}
     override fun onInterrupt() { dot?.cancel(); close() }
+    private var listening=false
+    private val unlocked=object:BroadcastReceiver() {
+        override fun onReceive(context:Context,intent:Intent) {
+            if(intent.action==Intent.ACTION_USER_PRESENT && connected && prefs.getBoolean("enabled",true)
+                && dot?.isAttachedToWindow!=true) rebuild()
+        }
+    }
     override fun onServiceConnected() {
+        super.onServiceConnected()
+        if(!listening) {
+            val filter=IntentFilter(Intent.ACTION_USER_PRESENT)
+            if(Build.VERSION.SDK_INT>=33) registerReceiver(unlocked,filter,Context.RECEIVER_NOT_EXPORTED)
+            else registerReceiver(unlocked,filter)
+            listening=true
+        }
+        reload={rebuild()}
         connected=true
         preview={ if(dot!=null) show() }
         prefs.registerOnSharedPreferenceChangeListener(this)
         rebuild()
+        if(prefs.getBoolean(RESIDENT,false) && prefs.getBoolean(BOOT,true)) syncResident()
+        Resident.changed?.invoke()
     }
     override fun onSharedPreferenceChanged(p: SharedPreferences?, key: String?) {
-        if(key?.startsWith("pos")!=true && connected) rebuild()
+        if(key?.startsWith("pos")!=true && key?.startsWith("keep.")!=true && connected) rebuild()
     }
     override fun onConfigurationChanged(c: Configuration) {
         super.onConfigurationChanged(c)
@@ -61,18 +80,44 @@ class Light : AccessibilityService(), SharedPreferences.OnSharedPreferenceChange
     private fun dispose() {
         main.removeCallbacksAndMessages(null)
         close()
-        dot?.let { it.cancel(); wm.removeViewImmediate(it) }
+        attached=false
+        val old=dot
         dot=null
+        old?.let { it.cancel(); remove(it) }
+    }
+    private fun remove(v:View) {
+        try {wm.removeViewImmediate(v)} catch(_:IllegalArgumentException) { /* Already detached by WindowManager. */ }
     }
     override fun onDestroy() {
+        if(listening) unregisterReceiver(unlocked)
+        reload=null
         connected=false
         preview=null
         prefs.unregisterOnSharedPreferenceChangeListener(this)
         dispose()
+        if(!accessGranted()) stopService(Intent(this,Resident::class.java))
+        else Resident.update()
+        Resident.changed?.invoke()
         super.onDestroy()
     }
-    private fun rebuild() {
+    private fun rebuild(attempt:Int=0) {
         dispose()
+        try {
+            attach()
+            if(dot!=null) return
+        } catch(e:WindowManager.BadTokenException) {
+            android.util.Log.w("Luma","Overlay token temporarily unavailable",e)
+            retryAttach(attempt)
+        } catch(e:WindowManager.InvalidDisplayException) {
+            android.util.Log.w("Luma","Display changing",e)
+            retryAttach(attempt)
+        }
+        Resident.update()
+    }
+    private fun retryAttach(attempt:Int) {
+        if(attempt<3) main.postDelayed({if(connected) rebuild(attempt+1)},350L shl attempt)
+    }
+    private fun attach() {
         if(!prefs.getBoolean("enabled",true)) return
         val b=bounds()
         width=b.width(); height=b.height()
@@ -83,17 +128,202 @@ class Light : AccessibilityService(), SharedPreferences.OnSharedPreferenceChange
         val legacy=if(prefs.getBoolean(configKey+"R",true)) width-size-dp(4) else dp(4)
         lp.x=(prefs.getFloat(configKey+"X",legacy.toFloat()/(width-size))*(width-size)).roundToInt().coerceIn(0,width-size)
         lp.y=(height*prefs.getFloat(configKey,.57f)-size/2f).roundToInt().coerceIn(0,height-size)
-        dot=Orb().also { wm.addView(it,lp); it.idle() }
+        dot=Orb().also { orb ->
+            orb.addOnAttachStateChangeListener(object:View.OnAttachStateChangeListener {
+                override fun onViewAttachedToWindow(v:View) {
+                    attached=true
+                    Resident.update()
+                }
+                override fun onViewDetachedFromWindow(v:View) {
+                    if(dot!==v || !connected) return
+                    attached=false
+                    Resident.update()
+                    main.postDelayed({ if(connected && dot===v && !v.isAttachedToWindow) rebuild() },400)
+                }
+            })
+            wm.addView(orb,lp)
+            orb.idle()
+        }
+    }
+    private var drawer:View?=null
+    private val drawerId by lazy { ComponentName(this,Light::class.java) }
+    private var drag:DrawerDrag?=null
+    private inner class DrawerDrag(val grid:GridView,val entries:List<ComponentName>,val start:Point) {
+        private val location=IntArray(2)
+        private var finger=start
+        private var moved=false
+        private var selected=-1
+        private var highlighted:View?=null
+        private var scroll=0
+        private val step=object:Runnable {
+            override fun run() {
+                if(drag!==this@DrawerDrag || scroll==0) return
+                grid.scrollListBy(scroll*dp(5))
+                update(finger.x,finger.y)
+            }
+        }
+        fun stop() {
+            grid.removeCallbacks(step)
+            highlighted?.background=null
+        }
+        fun update(x:Float,y:Float) {
+            finger=Point(x,y)
+            if(!moved && hypot(x-start.x,y-start.y)<dp(14)) return
+            moved=true
+            grid.removeCallbacks(step)
+            grid.getLocationOnScreen(location)
+            val u=(x-location[0]).toInt()
+            val v=(y-location[1]).toInt()
+            val inside=u in 0 until grid.width && v in 0 until grid.height
+            val band=min(dp(18),grid.height/5)
+            scroll=when {
+                !inside -> 0
+                v<band && grid.canScrollVertically(-1) -> -1
+                v>=grid.height-band && grid.canScrollVertically(1) -> 1
+                else -> 0
+            }
+            if(scroll!=0) grid.postOnAnimation(step)
+            val index=if(inside && scroll==0) grid.pointToPosition(u,v) else -1
+            val child=if(index in entries.indices) grid.getChildAt(index-grid.firstVisiblePosition) else null
+            if(child!==highlighted || selected!=index) {
+                highlighted?.background=null
+                highlighted=child
+                selected=if(child!=null) index else -1
+                if(child!=null) {
+                    child.background=android.graphics.drawable.GradientDrawable().apply {
+                        cornerRadius=dp(18).toFloat()
+                        setColor(0x5050afff)
+                        setStroke(dp(2),0xff58adf2.toInt())
+                    }
+                    buzz()
+                }
+            }
+        }
+        fun release() {
+            val app=entries.getOrNull(selected)
+            if(!moved) {
+                stop()
+                drag=null
+                dismissPalette()
+                return
+            }
+            close()
+            if(app!=null) launch(app,-1)
+        }
+    }
+    private fun showDrawer(start:Point?=null) {
+        if(start==null) close()
+        val entries=drawerApps()
+        val dark=resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK==Configuration.UI_MODE_NIGHT_YES
+        val ink=if(dark) 0xffe6f4ff.toInt() else 0xff183c5b.toInt()
+
+        val layer=FrameLayout(this).apply {
+            setBackgroundColor(0x3021354b)
+            setOnClickListener { close() }
+        }
+        val panel=LinearLayout(this).apply {
+            orientation=LinearLayout.VERTICAL
+            isClickable=true
+            background=android.graphics.drawable.GradientDrawable().apply {
+                cornerRadius=dp(28).toFloat()
+                setColor(if(dark) 0xfa15293c.toInt() else 0xfaf2f9ff.toInt())
+            }
+            setPadding(dp(12),dp(10),dp(12),dp(14))
+        }
+        fun label(s:String,sp:Int,col:Int)=TextView(this).apply {
+            text=s;textSize=sp.toFloat();setTextColor(col);gravity=Gravity.CENTER
+            setSingleLine();ellipsize=android.text.TextUtils.TruncateAt.END
+        }
+        val top=LinearLayout(this)
+        top.addView(label(t("应用抽屉","App drawer","ドロワー"),18,ink).apply {
+            gravity=Gravity.START or Gravity.CENTER_VERTICAL
+            setPadding(dp(10),0,0,0)
+        },LinearLayout.LayoutParams(0,-1,1f))
+        top.addView(label("×",26,ink).apply {
+            contentDescription=t("关闭","Close","閉じる")
+            setOnClickListener {close()}
+        },dp(46),-1)
+        panel.addView(top,-1,dp(48))
+        val panelWidth=min(width-dp(24),dp(500))
+        val cols=((panelWidth-dp(24))/dp(87)).coerceIn(1,5)
+        val grid=GridView(this).apply {
+            numColumns=cols
+            stretchMode=GridView.STRETCH_COLUMN_WIDTH
+            adapter=object:BaseAdapter() {
+                override fun getCount()=entries.size
+                override fun getItem(i:Int)=entries.getOrNull(i)
+                override fun getItemId(i:Int)=i.toLong()
+                override fun getView(i:Int,old:View?,parent:ViewGroup):View {
+                    val cell=old as? LinearLayout ?: LinearLayout(this@Light).apply {
+                        orientation=LinearLayout.VERTICAL
+                        gravity=Gravity.CENTER
+                        layoutParams=AbsListView.LayoutParams(-1,dp(88))
+                        addView(ImageView(context),dp(43),dp(43))
+                        addView(label("",13,ink).apply {setPadding(dp(3),dp(5),dp(3),0)},-1,dp(28))
+                    }
+                    val icon=cell.getChildAt(0) as ImageView
+                    val title=cell.getChildAt(1) as TextView
+                    cell.background=null
+                    val app=entries[i]
+                    val info=runCatching { packageManager.getActivityInfo(app,0) }.getOrNull()
+                    icon.setImageDrawable(info?.loadIcon(packageManager) ?: packageManager.defaultActivityIcon)
+                    title.text=info?.loadLabel(packageManager) ?: app.packageName
+                    return cell
+                }
+            }
+            setOnItemClickListener { _,_,i,_ -> close();launch(entries[i],-1) }
+        }
+        val rows=(entries.size+cols-1)/cols
+        val gridHeight=min(dp(88)*max(1,rows),max(dp(40),height-dp(180)))
+        if(entries.isEmpty()) {
+            panel.addView(label(t("请在浮光的快捷应用页添加应用","Add apps in Luma · Shortcuts","浮光のショートカットで追加"),14,ink),-1,gridHeight)
+        } else panel.addView(grid,-1,gridHeight)
+        val layout=FrameLayout.LayoutParams(panelWidth,-2,Gravity.CENTER)
+        if(start!=null) {
+            layout.gravity=Gravity.TOP or Gravity.LEFT
+            layout.leftMargin=(start.x.toInt()-panelWidth/2).coerceIn(0,width-panelWidth)
+            val bottomLimit=max(0,height-gridHeight-dp(112))
+            layout.topMargin=(start.y.toInt()-dp(34)).coerceIn(min(dp(36),bottomLimit),bottomLimit)
+            drag=DrawerDrag(grid,entries,start)
+        }
+        layer.addView(panel,layout)
+        drawer=layer
+        wm.addView(layer,params(-1,-1))
+        if(start==null && prefs.getInt("speed",0)!=2) {
+            panel.alpha=0f;panel.translationY=dp(20).toFloat()
+            panel.animate().translationY(0f).alpha(1f).setDuration(165).start()
+        }
     }
     private fun close() {
-        menu?.let { wm.removeViewImmediate(it) }
+        drag?.stop();drag=null
+        drawer?.let {remove(it)}
+        drawer=null
+        dismissPalette()
+    }
+    private fun dismissPalette() {
+        menu?.let { remove(it) }
         menu=null
+        dot?.invalidate()
     }
     private fun show() {
         if(menu!=null) return
-        val fan=Fan.layout(Point(lp.x+size/2f,lp.y+size/2f),width.toFloat(),height.toFloat(),dp(180).toFloat(),margin)
-        val m=Palette(fan)
+        val apps=(0 until 6).mapNotNull { slot(it) }.mapNotNull { app ->
+            runCatching { app to packageManager.getActivityIcon(app) }.getOrNull()
+        }
+        .toMutableList()
+        if(prefs.getBoolean("drawerRing",false)) {
+            val icon=getDrawable(resources.getIdentifier("drawer","drawable",packageName))!!
+            apps.add(drawerId to icon)
+        }
+        if(apps.isEmpty()) {
+            Toast.makeText(this,t("请先在浮光添加快捷应用","Add shortcuts in Luma first","先にアプリを追加してください"),Toast.LENGTH_SHORT).show()
+            return
+        }
+        val fan=Fan.layout(Point(lp.x+size/2f,lp.y+size/2f),width.toFloat(),height.toFloat(),dp(prefs.getInt("radius",180)).toFloat(),
+            margin,apps.size,prefs.getInt("trigger",40)/100f)
+        val m=Palette(fan,apps)
         menu=m
+        dot?.invalidate()
         val options=params(-1,-1)
         blurOn=prefs.getInt("back",2)==2 && Build.VERSION.SDK_INT>=31 && wm.isCrossWindowBlurEnabled
         if(blurOn && Build.VERSION.SDK_INT>=31) {
@@ -104,23 +334,48 @@ class Light : AccessibilityService(), SharedPreferences.OnSharedPreferenceChange
         m.reveal()
     }
     private fun open(i: Int) {
+        drag?.let { it.release();return }
         val current=menu ?: return
         if(current.closing) return
+        val choice=current.choice
+        val picking=current.pair!=null
         current.closing=true
         if(current.speed==2) close() else {
             current.animate().alpha(0f).scaleX(.88f).scaleY(.88f).setDuration(if(current.speed==1) 75L else 125L)
                 .withEndAction { if(menu===current) close() }.start()
         }
-        if(i<0) return
-        val target=slot(i)
-        val intent=if(target==null) Intent(this,MainActivity::class.java) else Intent.makeMainActivity(target)
+        if(i<0 || (picking && choice<0)) return
+        val target=current.apps.getOrNull(i)?.first ?: return
+        if(target==drawerId) return showDrawer()
+        launch(target,choice)
+    }
+    private fun launch(target:ComponentName,choice:Int) {
+        val intent=Intent.makeMainActivity(target).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         try {
-            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
-            if(target!=null && prefs.getBoolean("free:"+target.packageName,false)) {
-                val options=ActivityOptions.makeBasic().setLaunchBounds(Rect(width/4,height/6,width*3/4,height*5/6))
-                try { startActivity(intent,options.toBundle()) }
-                catch (_: RuntimeException) { startActivity(intent) }
-            } else startActivity(intent)
+            if(choice==1) {
+                val options=ActivityOptions.makeBasic().toBundle()
+                options.putInt("android.activity.windowingMode",1)
+                try { startActivity(intent,options); return }
+                catch (_:RuntimeException) {
+                    Toast.makeText(this,t("全屏请求失败，改用普通启动","Opening normally","通常起動します"),Toast.LENGTH_SHORT).show()
+                }
+            } else if(choice==0 || prefs.getBoolean("free:"+target.packageName,false)) {
+                val w=min(width*3/4,dp(480))
+                val h=min(height*4/5,dp(720))
+                val x=(width-w)/2
+                val y=(height-h)/2
+                val options=ActivityOptions.makeBasic().setLaunchBounds(Rect(x,y,x+w,y+h)).toBundle()
+                // AOSP WINDOWING_MODE_FREEFORM. OEMs may silently ignore this hint.
+                options.putInt("android.activity.windowingMode",5)
+                val request=Intent(intent)
+                if(prefs.getBoolean("separate:"+target.packageName,false))
+                    request.addFlags(Intent.FLAG_ACTIVITY_MULTIPLE_TASK)
+                try { startActivity(request,options); return }
+                catch (_: RuntimeException) {
+                    Toast.makeText(this,t("小窗请求失败，改用普通启动","Window request failed. Opening normally.","小窓を使用できないため通常起動します"),Toast.LENGTH_SHORT).show()
+                }
+            }
+            startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED))
         } catch (_: RuntimeException) {
             Toast.makeText(this,t("启动失败，请重新选择应用","Select the app again","アプリを選び直してください"),Toast.LENGTH_SHORT).show()
         }
@@ -128,6 +383,7 @@ class Light : AccessibilityService(), SharedPreferences.OnSharedPreferenceChange
     private fun act(action: Action) {
         val code=when(action) {
             Action.MENU -> return show()
+            Action.DRAWER -> return showDrawer()
             Action.OFF -> return
             Action.HOME -> GLOBAL_ACTION_HOME
             Action.BACK -> GLOBAL_ACTION_BACK
@@ -167,7 +423,7 @@ class Light : AccessibilityService(), SharedPreferences.OnSharedPreferenceChange
             motion.reset()
         }
         override fun onDraw(c: Canvas) {
-            drawOrb(c,size,shape,glyph,paint,tone)
+            if(menu==null) drawOrb(c,size,shape,glyph,paint,tone)
         }
         private fun press(down:Boolean) {
             val scale=if(down) .84f else 1f
@@ -230,16 +486,28 @@ class Light : AccessibilityService(), SharedPreferences.OnSharedPreferenceChange
             return true
         }
     }
-    private inner class Palette(val fan: Fan) : View(this@Light) {
+    private inner class Palette(val fan: Fan,val apps:List<Pair<ComponentName,android.graphics.drawable.Drawable>>) : View(this@Light) {
         var selected=-1
         val speed=prefs.getInt("speed",0)
         var closing=false
         private var progress=0f
-        private val zoom=FloatArray(6)
-        private val pulses=arrayOfNulls<android.animation.ValueAnimator>(6)
+        private val zoom=FloatArray(apps.size)
+        private val pulses=arrayOfNulls<android.animation.ValueAnimator>(apps.size)
         private var opening:android.animation.ValueAnimator?=null
         private val ease=android.view.animation.OvershootInterpolator(.84f)
+        private var spinAnimator:android.animation.ValueAnimator?=null
+        private var angle=0f
         fun reveal() {
+            val direction=prefs.getInt("spin",0)
+            if(shape==3 && direction!=2 && android.animation.ValueAnimator.areAnimatorsEnabled()) {
+                spinAnimator=android.animation.ValueAnimator.ofFloat(0f,if(direction==0) 360f else -360f).apply {
+                    duration=4800L
+                    repeatCount=android.animation.ValueAnimator.INFINITE
+                    interpolator=android.view.animation.LinearInterpolator()
+                    addUpdateListener { angle=it.animatedValue as Float; invalidate() }
+                    start()
+                }
+            }
             pivotX=fan.origin.x;pivotY=fan.origin.y
             if(speed==2) {progress=1f;invalidate();return}
             opening=android.animation.ValueAnimator.ofFloat(0f,1f).apply {
@@ -261,11 +529,12 @@ class Light : AccessibilityService(), SharedPreferences.OnSharedPreferenceChange
             }
         }
         override fun onDetachedFromWindow() {
+            removeCallbacks(expand)
+            spinAnimator?.cancel()
             opening?.cancel();pulses.forEach {it?.cancel()};animate().cancel()
             super.onDetachedFromWindow()
         }
         val paint=Paint(Paint.ANTI_ALIAS_FLAG)
-        val icons=List(6) { i -> slot(i)?.let { runCatching { packageManager.getActivityIcon(it) }.getOrNull() } }
         private val mode=prefs.getInt("back",2)
         private val tone=orbColor
         private val crystal=context.getDrawable(applicationInfo.icon)!!.mutate()
@@ -282,48 +551,125 @@ class Light : AccessibilityService(), SharedPreferences.OnSharedPreferenceChange
             floatArrayOf(0f,.65f,1f),Shader.TileMode.CLAMP)
         private var fingerX=fan.origin.x
         private var fingerY=fan.origin.y
+        private val hover=prefs.getBoolean("hoverWindow",true)
+        var pair:WindowPair?=null
+            private set
+        var choice=-1
+            private set
+        private var anchor=fan.origin
+        private val expand=Runnable {
+            if(menu===this && !closing && selected>=0 && pair==null) {
+                if(apps[selected].first==drawerId) {
+                    spinAnimator?.cancel()
+                    showDrawer(Point(fingerX,fingerY))
+                    buzz()
+                    invalidate()
+                    return@Runnable
+                }
+                pair=WindowPair(Point(fingerX,fingerY),fan.origin,fan.items[selected],
+                    width.toFloat(),height.toFloat(),resources.displayMetrics.density)
+                buzz()
+                invalidate()
+            }
+        }
         fun select(x: Float,y: Float,slide: Boolean) {
+            if(closing) return
+            drag?.let {it.update(x,y);return}
             fingerX=x;fingerY=y
+            pair?.let {
+                val hit=if(hypot(x-fan.origin.x,y-fan.origin.y)<min(dp(18).toFloat(),fan.radius*.22f)) -1 else it.hit(x,y)
+                if(choice!=hit) {
+                    choice=hit
+                    if(hit>=0) buzz()
+                    invalidate()
+                }
+                return
+            }
             val next=fan.hit(x,y,slide)
-            if(next!=selected) {
+            val changed=next!=selected
+            if(changed) {
                 pulse(selected,0f);pulse(next,1f)
                 selected=next
                 if(next>=0) buzz()
             }
+            if(changed || hypot(x-anchor.x,y-anchor.y)>dp(10)) {
+                removeCallbacks(expand)
+                anchor=Point(x,y)
+                if(next>=0 && (hover || apps[next].first==drawerId)) postDelayed(expand,400)
+            }
             invalidate()
         }
+        private val pen=Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            strokeCap=Paint.Cap.ROUND
+            strokeJoin=Paint.Join.ROUND
+        }
+        private fun drawPair(c:Canvas,p:WindowPair) {
+            p.items.forEachIndexed { i,pt ->
+                val active=choice==i
+                val color=if(i==0) 0xff116dc1.toInt() else 0xff7051bd.toInt()
+                val pale=if(i==0) 0xffd9efff.toInt() else 0xffeee5ff.toInt()
+                c.save()
+                c.translate(pt.x,pt.y)
+                val u=p.r/24f*(if(active) 1.14f else 1f)
+                c.scale(u,u)
+                pen.style=Paint.Style.FILL
+                pen.color=0x20203954
+                c.drawCircle(0f,1.5f,25f,pen)
+                pen.color=if(active) color else pale
+                c.drawCircle(0f,0f,24f,pen)
+                pen.style=Paint.Style.STROKE
+                pen.color=Color.WHITE
+                pen.strokeWidth=1.6f
+                c.drawCircle(0f,0f,23.5f,pen)
+                pen.color=if(active) Color.WHITE else color
+                pen.strokeWidth=2.3f
+                if(i==0) {
+                    c.drawRoundRect(-11f,-9f,11f,9f,2.7f,2.7f,pen)
+                    pen.style=Paint.Style.FILL
+                    c.drawRoundRect(-2f,-1f,8f,6f,1.3f,1.3f,pen)
+                } else {
+                    repeat(4) {
+                        c.drawLine(-10f,-4f,-10f,-10f,pen)
+                        c.drawLine(-10f,-10f,-4f,-10f,pen)
+                        c.rotate(90f)
+                    }
+                }
+                c.restore()
+            }
+        }
         override fun onDraw(c: Canvas) {
+            if(drag!=null) return
             val o=fan.origin
             val phase=min(1f,progress*3)
             if(mode==2 && blurOn) c.drawColor(Color.argb((phase*18).toInt(),205,232,255))
-            if(mode==2 && blurOn) {
-                c.save()
-                c.translate(o.x-size/2f,o.y-size/2f)
-                drawOrb(c,size,shape,crystal,paint,tone)
-                c.restore()
-            }
+            c.save()
+            c.rotate(angle,o.x,o.y)
+            c.translate(o.x-size/2f,o.y-size/2f)
+            drawOrb(c,size,shape,crystal,paint,tone)
+            c.restore()
             paint.style=Paint.Style.FILL
             fan.items.forEachIndexed { i,p ->
-                val t=((progress-i*.028f)/.86f).coerceIn(0f,1f)
+                if(pair!=null && selected!=i) return@forEachIndexed
+                val t=((progress-i*.028f)/.83f).coerceIn(0f,1f)
                 if(t<=0f) return@forEachIndexed
                 val growth=ease.getInterpolation(t)
                 val dx=p.x-o.x
                 val dy=p.y-o.y
                 val z=zoom[i]
-                val attraction=if(speed==2) 0f else z*.10f
+                val attraction=if(speed==2 || pair!=null) 0f else z*.10f
                 val x=o.x+dx*growth-dy*(1f-t)*t*.32f+(fingerX-p.x).coerceIn(-base,base)*attraction
                 val y=o.y+dy*growth+dx*(1f-t)*t*.32f+(fingerY-p.y).coerceIn(-base,base)*attraction
                 c.save()
                 c.translate(x,y)
                 val scale=growth*(1f+z*.20f)
                 c.scale(scale,scale)
-                val icon=icons[i]
+                val icon=apps[i].second
                 if(z>.01f) {
                     paint.shader=lens;paint.alpha=(z*245).toInt()
                     c.drawCircle(0f,0f,base*1.52f,paint)
                     paint.shader=null;paint.alpha=255
                 }
-                if(mode==1 || (mode==2 && blurOn) || icon==null || z>.01f) {
+                if(mode==1 || (mode==2 && blurOn) || z>.01f) {
                     paint.shader=frost
                     c.drawCircle(0f,0f,base*1.08f,paint)
                     paint.shader=null
@@ -332,26 +678,19 @@ class Light : AccessibilityService(), SharedPreferences.OnSharedPreferenceChange
                     rim.color=Color.argb(190,255,255,255)
                     c.drawArc(-base,-base,base,base,210f,65f,false,rim)
                 }
-                if(icon!=null) {
-                    val r=(base*(if(mode==0 || mode==2 && !blurOn) 1f else .87f)).roundToInt()
-                    icon.setBounds(-r,-r,r,r)
-                    icon.draw(c)
-                } else {
-                    rim.color=0xff46769d.toInt();rim.strokeWidth=dp(2).toFloat()
-                    rim.strokeCap=Paint.Cap.ROUND
-                    c.drawLine(-base*.42f,0f,base*.42f,0f,rim)
-                    c.drawLine(0f,-base*.42f,0f,base*.42f,rim)
-                    rim.strokeWidth=resources.displayMetrics.density
-                }
+                val r=(base*(if(mode==0 || mode==2 && !blurOn) 1f else .87f)).roundToInt()
+                icon.setBounds(-r,-r,r,r)
+                icon.draw(c)
                 c.restore()
             }
+            pair?.let {drawPair(c,it)}
         }
         override fun onTouchEvent(e:MotionEvent): Boolean {
             if(closing) return true
             when(e.actionMasked) {
                 MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE -> select(e.rawX,e.rawY,false)
-                MotionEvent.ACTION_UP -> open(fan.hit(e.rawX,e.rawY,false))
-                MotionEvent.ACTION_CANCEL -> close()
+                MotionEvent.ACTION_UP -> { select(e.rawX,e.rawY,false); open(selected) }
+                MotionEvent.ACTION_CANCEL, MotionEvent.ACTION_POINTER_DOWN -> close()
             }
             return true
         }

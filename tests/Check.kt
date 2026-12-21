@@ -1,6 +1,25 @@
 package io.github.yukitoketekita.luma
 
 fun main() {
+    val outputs=listOf(
+        "No operations.\nDefault mode: allow" to BackgroundMode.ALLOWED,
+        "RUN_ANY_IN_BACKGROUND: allow; time=+15m" to BackgroundMode.ALLOWED,
+        "RUN_ANY_IN_BACKGROUND: ignore" to BackgroundMode.LIMITED,
+        "RUN_ANY_IN_BACKGROUND: foreground" to BackgroundMode.LIMITED,
+        "Uid mode: RUN_ANY_IN_BACKGROUND: ignore\nRUN_ANY_IN_BACKGROUND: allow" to BackgroundMode.UID_LIMITED,
+        "Uid mode: RUN_ANY_IN_BACKGROUND: allow" to BackgroundMode.ALLOWED,
+        "Error: permission denied" to BackgroundMode.UNKNOWN,
+        "RUN_ANY_IN_BACKGROUND: unsupported" to BackgroundMode.UNKNOWN,
+        "No operations." to BackgroundMode.UNKNOWN,
+        "" to BackgroundMode.UNKNOWN
+    )
+    outputs.forEach { (raw,expected) -> check(parseBackground(raw)==expected) {raw} }
+    println("Shizuku: ${outputs.size} AppOps parser cases OK")
+    for(boot in listOf(true,false)) for(upgrade in listOf(true,false)) for(enabled in listOf(true,false)) for(allow in listOf(true,false)) {
+        val expected=when { !enabled -> false; upgrade -> true; boot -> allow; else -> false }
+        check(restoreRequested(boot,upgrade,enabled,allow)==expected)
+    }
+    println("16 startup combinations OK")
     val m=Motion()
     m.down(); check(m.up()==Phase.FIRST); check(m.phase==Phase.WAITING)
     m.down(); check(!m.hold()); check(m.up()==Phase.SECOND)
@@ -28,16 +47,37 @@ fun main() {
         val pad=minOf(33f,minOf(w,h)*.10f)
         for (u in 0..20) for(v in 0..20) {
             val o=Point(16f+(w-32)*u/20f,16f+(h-32)*v/20f)
-            val f=Fan.layout(o,w.toFloat(),h.toFloat(),180f,pad)
+            for(n in 1..7) for(r in listOf(80f,180f,300f)) {
+            val threshold=when(r) {80f -> .25f;180f -> .4f;else -> 1f}
+            val f=Fan.layout(o,w.toFloat(),h.toFloat(),r,pad,n,threshold)
+            check(f.items.size==n && f.radius<=r)
             check(f.hit(o.x,o.y,true)==-1)
             f.items.forEachIndexed { i,p ->
                 check(p.x>=pad-.01f && p.y>=pad-.01f && p.x<=w-pad+.01f && p.y<=h-pad+.01f)
                 check(f.hit(p.x,p.y,true)==i && f.hit(p.x,p.y,false)==i)
-                check(f.hit(o.x+(p.x-o.x)*.65f,o.y+(p.y-o.y)*.65f,true)==i)
+                check(f.hit(o.x+(p.x-o.x)*threshold,o.y+(p.y-o.y)*threshold,true)==i)
+                check(f.hit(o.x+(p.x-o.x)*(threshold-.02f),o.y+(p.y-o.y)*(threshold-.02f),true)==-1)
             }
             layouts++
+            }
         }
     }
+    var pairs=0
+    for((w,h) in listOf(320 to 480,480 to 320,1280 to 800,800 to 1280,280 to 280,120 to 120)) {
+        for(i in 0..20) for(j in 0..20) for(k in 0..7) {
+            val a=Point(w*i/20f,h*j/20f)
+            val rad=k*Math.PI/4
+            val o=Point(a.x+80*kotlin.math.cos(rad).toFloat(),a.y+80*kotlin.math.sin(rad).toFloat())
+            val pair=WindowPair(a,o,a,w.toFloat(),h.toFloat(),1f)
+            check(pair.hit(a.x,a.y)==-1) {"anchor $w $h $a $o ${pair.items}"}
+            pair.items.forEachIndexed { index,pt ->
+                check(pair.hit(pt.x,pt.y)==index)
+                check(pt.x>=pair.r && pt.x<=w-pair.r && pt.y>=pair.r && pt.y<=h-pair.r)
+            }
+            pairs++
+        }
+    }
+    println("$pairs pairs OK")
     println("$layouts layouts OK")
     println("Gestures OK. $cases radial selections OK.")
 }
