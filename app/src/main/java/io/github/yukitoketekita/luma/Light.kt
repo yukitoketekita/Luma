@@ -148,36 +148,112 @@ class Light : AccessibilityService(), SharedPreferences.OnSharedPreferenceChange
     private var drawer:View?=null
     private val drawerId by lazy { ComponentName(this,Light::class.java) }
     private var drag:DrawerDrag?=null
-    private inner class DrawerDrag(val grid:GridView,val entries:List<ComponentName>,val start:Point) {
+    private val pen=Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        strokeCap=Paint.Cap.ROUND
+        strokeJoin=Paint.Join.ROUND
+    }
+    private fun drawPair(c:Canvas,p:WindowPair,choice:Int) {
+        p.items.forEachIndexed { i,pt ->
+            val active=choice==i
+            val color=if(i==0) 0xff116dc1.toInt() else 0xff7051bd.toInt()
+            val pale=if(i==0) 0xffd9efff.toInt() else 0xffeee5ff.toInt()
+            c.save()
+            c.translate(pt.x,pt.y)
+            val u=p.r/24f*(if(active) 1.14f else 1f)
+            c.scale(u,u)
+            pen.style=Paint.Style.FILL
+            pen.color=0x20203954
+            c.drawCircle(0f,1.5f,25f,pen)
+            pen.color=if(active) color else pale
+            c.drawCircle(0f,0f,24f,pen)
+            pen.style=Paint.Style.STROKE
+            pen.color=Color.WHITE
+            pen.strokeWidth=1.6f
+            c.drawCircle(0f,0f,23.5f,pen)
+            pen.color=if(active) Color.WHITE else color
+            pen.strokeWidth=2.3f
+            if(i==0) {
+                c.drawRoundRect(-11f,-9f,11f,9f,2.7f,2.7f,pen)
+                pen.style=Paint.Style.FILL
+                c.drawRoundRect(-2f,-1f,8f,6f,1.3f,1.3f,pen)
+            } else {
+                repeat(4) {
+                    c.drawLine(-10f,-4f,-10f,-10f,pen)
+                    c.drawLine(-10f,-10f,-4f,-10f,pen)
+                    c.rotate(90f)
+                }
+            }
+            c.restore()
+        }
+    }
+    private val drawerMode get()=DrawerMode.entries.getOrElse(prefs.getInt("drawerMode",1)) {DrawerMode.WINDOW}
+    private inner class DrawerDrag(val grid:GridView,val entries:List<ComponentName>,val start:Point,
+                                   val overlay:View,val mode:DrawerMode) {
         private val location=IntArray(2)
         private var finger=start
+        private var anchor=start
         private var moved=false
         private var selected=-1
         private var highlighted:View?=null
         private var scroll=0
+        private var pair:WindowPair?=null
+        private var choice=-1
         private val step=object:Runnable {
             override fun run() {
-                if(drag!==this@DrawerDrag || scroll==0) return
+                if(drag!==this@DrawerDrag || scroll==0 || pair!=null) return
                 grid.scrollListBy(scroll*dp(5))
                 update(finger.x,finger.y)
             }
         }
+        private val hold=Runnable {
+            if(drag===this && selected in entries.indices && scroll==0 && pair==null) expand()
+        }
+        fun expand() {
+            grid.removeCallbacks(hold)
+            if(selected !in entries.indices || drag!==this) return
+            val app=entries[selected]
+            when(mode) {
+                DrawerMode.RELEASE -> return
+                DrawerMode.AUTO -> {
+                    buzz()
+                    dot?.motion?.reset()
+                    close()
+                    launch(app,-1)
+                }
+                DrawerMode.WINDOW -> {
+                    pair=WindowPair(finger,start,finger,width.toFloat(),height.toFloat(),resources.displayMetrics.density)
+                    buzz()
+                    overlay.invalidate()
+                }
+            }
+        }
+        fun paint(c:Canvas) { pair?.let { drawPair(c,it,choice) } }
         fun stop() {
             grid.removeCallbacks(step)
+            grid.removeCallbacks(hold)
             highlighted?.background=null
         }
-        fun update(x:Float,y:Float) {
+        fun update(x:Float,y:Float,direct:Boolean=false) {
             finger=Point(x,y)
-            if(!moved && hypot(x-start.x,y-start.y)<dp(14)) return
+            if(!direct && !moved && hypot(x-start.x,y-start.y)<dp(12)) return
             moved=true
+            pair?.let {
+                val hit=it.hit(x,y)
+                if(choice!=hit) {
+                    choice=hit
+                    if(hit>=0) buzz()
+                    overlay.invalidate()
+                }
+                return
+            }
             grid.removeCallbacks(step)
             grid.getLocationOnScreen(location)
             val u=(x-location[0]).toInt()
             val v=(y-location[1]).toInt()
             val inside=u in 0 until grid.width && v in 0 until grid.height
-            val band=min(dp(18),grid.height/5)
+            val band=min(dp(11),grid.height/5)
             scroll=when {
-                !inside -> 0
+                !inside || direct -> 0
                 v<band && grid.canScrollVertically(-1) -> -1
                 v>=grid.height-band && grid.canScrollVertically(1) -> 1
                 else -> 0
@@ -185,113 +261,150 @@ class Light : AccessibilityService(), SharedPreferences.OnSharedPreferenceChange
             if(scroll!=0) grid.postOnAnimation(step)
             val index=if(inside && scroll==0) grid.pointToPosition(u,v) else -1
             val child=if(index in entries.indices) grid.getChildAt(index-grid.firstVisiblePosition) else null
-            if(child!==highlighted || selected!=index) {
+            val changed=child!==highlighted || selected!=index
+            if(changed) {
                 highlighted?.background=null
                 highlighted=child
                 selected=if(child!=null) index else -1
                 if(child!=null) {
                     child.background=android.graphics.drawable.GradientDrawable().apply {
-                        cornerRadius=dp(18).toFloat()
+                        cornerRadius=dp(15).toFloat()
                         setColor(0x5050afff)
                         setStroke(dp(2),0xff58adf2.toInt())
                     }
                     buzz()
                 }
             }
+            if(changed || hypot(x-anchor.x,y-anchor.y)>dp(9)) {
+                grid.removeCallbacks(hold)
+                anchor=finger
+                if(selected>=0 && mode!=DrawerMode.RELEASE && !direct) grid.postDelayed(hold,mode.delayMs)
+            }
         }
         fun release() {
-            val app=entries.getOrNull(selected)
             if(!moved) {
                 stop()
                 drag=null
                 dismissPalette()
                 return
             }
+            val app=entries.getOrNull(selected)
             close()
-            if(app!=null) launch(app,-1)
+            if(app!=null && (pair==null || choice>=0)) launch(app,choice)
         }
     }
-    private fun showDrawer(start:Point?=null) {
+
+    private fun showDrawer(start:Point?=null,at:Point?=null) {
         if(start==null) close()
         val entries=drawerApps()
+        val mode=drawerMode
+        val origin=start ?: at ?: Point(lp.x+size/2f,lp.y+size/2f)
+        val tray=Tray.place(entries.size,origin.x.toInt(),origin.y.toInt(),width,height,resources.displayMetrics.density)
         val dark=resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK==Configuration.UI_MODE_NIGHT_YES
-        val ink=if(dark) 0xffe6f4ff.toInt() else 0xff183c5b.toInt()
-
-        val layer=FrameLayout(this).apply {
-            setBackgroundColor(0x3021354b)
-            setOnClickListener { close() }
-        }
-        val panel=LinearLayout(this).apply {
-            orientation=LinearLayout.VERTICAL
+        val panel=FrameLayout(this).apply {
             isClickable=true
             background=android.graphics.drawable.GradientDrawable().apply {
-                cornerRadius=dp(28).toFloat()
-                setColor(if(dark) 0xfa15293c.toInt() else 0xfaf2f9ff.toInt())
+                cornerRadius=dp(21).toFloat()
+                setColor(if(dark) 0xf21a2b3c.toInt() else 0xf2f2f9ff.toInt())
+                setStroke(dp(1),0x66ffffff)
             }
-            setPadding(dp(12),dp(10),dp(12),dp(14))
+            elevation=dp(5).toFloat()
+            setPadding(tray.pad,tray.pad,tray.pad,tray.pad)
         }
-        fun label(s:String,sp:Int,col:Int)=TextView(this).apply {
-            text=s;textSize=sp.toFloat();setTextColor(col);gravity=Gravity.CENTER
-            setSingleLine();ellipsize=android.text.TextUtils.TruncateAt.END
-        }
-        val top=LinearLayout(this)
-        top.addView(label(t("应用抽屉","App drawer","ドロワー"),18,ink).apply {
-            gravity=Gravity.START or Gravity.CENTER_VERTICAL
-            setPadding(dp(10),0,0,0)
-        },LinearLayout.LayoutParams(0,-1,1f))
-        top.addView(label("×",26,ink).apply {
-            contentDescription=t("关闭","Close","閉じる")
-            setOnClickListener {close()}
-        },dp(46),-1)
-        panel.addView(top,-1,dp(48))
-        val panelWidth=min(width-dp(24),dp(500))
-        val cols=((panelWidth-dp(24))/dp(87)).coerceIn(1,5)
         val grid=GridView(this).apply {
-            numColumns=cols
+            numColumns=tray.columns
             stretchMode=GridView.STRETCH_COLUMN_WIDTH
+            isVerticalScrollBarEnabled=false
             adapter=object:BaseAdapter() {
                 override fun getCount()=entries.size
-                override fun getItem(i:Int)=entries.getOrNull(i)
+                override fun getItem(i:Int)=entries[i]
                 override fun getItemId(i:Int)=i.toLong()
                 override fun getView(i:Int,old:View?,parent:ViewGroup):View {
-                    val cell=old as? LinearLayout ?: LinearLayout(this@Light).apply {
-                        orientation=LinearLayout.VERTICAL
-                        gravity=Gravity.CENTER
-                        layoutParams=AbsListView.LayoutParams(-1,dp(88))
-                        addView(ImageView(context),dp(43),dp(43))
-                        addView(label("",13,ink).apply {setPadding(dp(3),dp(5),dp(3),0)},-1,dp(28))
+                    val cell=old as? ImageView ?: ImageView(this@Light).apply {
+                        layoutParams=AbsListView.LayoutParams(-1,tray.cell)
+                        setPadding(dp(7),dp(7),dp(7),dp(7))
+                        scaleType=ImageView.ScaleType.FIT_CENTER
                     }
-                    val icon=cell.getChildAt(0) as ImageView
-                    val title=cell.getChildAt(1) as TextView
-                    cell.background=null
                     val app=entries[i]
                     val info=runCatching { packageManager.getActivityInfo(app,0) }.getOrNull()
-                    icon.setImageDrawable(info?.loadIcon(packageManager) ?: packageManager.defaultActivityIcon)
-                    title.text=info?.loadLabel(packageManager) ?: app.packageName
+                    cell.background=null
+                    cell.setImageDrawable(info?.loadIcon(packageManager) ?: packageManager.defaultActivityIcon)
+                    cell.contentDescription=info?.loadLabel(packageManager) ?: app.packageName
                     return cell
                 }
             }
-            setOnItemClickListener { _,_,i,_ -> close();launch(entries[i],-1) }
+            setOnItemClickListener { _,_,i,_ -> if(drawer!=null && drag==null) {close();launch(entries[i],-1)} }
         }
-        val rows=(entries.size+cols-1)/cols
-        val gridHeight=min(dp(88)*max(1,rows),max(dp(40),height-dp(180)))
+        val layer=object:FrameLayout(this) {
+            private var down=Point(0f,0f)
+            private var armed=false
+            private val begin=Runnable {
+                if(drawer!==this || !armed || drag!=null) return@Runnable
+                armed=false
+                val cancel=MotionEvent.obtain(0,SystemClock.uptimeMillis(),MotionEvent.ACTION_CANCEL,0f,0f,0)
+                super.dispatchTouchEvent(cancel)
+                cancel.recycle()
+                val d=DrawerDrag(grid,entries,down,this,mode)
+                drag=d
+                d.update(down.x,down.y,true)
+                d.expand()
+            }
+            override fun onDetachedFromWindow() {
+                removeCallbacks(begin)
+                super.onDetachedFromWindow()
+            }
+            override fun dispatchDraw(canvas:Canvas) {
+                super.dispatchDraw(canvas)
+                drag?.paint(canvas)
+            }
+            override fun dispatchTouchEvent(e:MotionEvent):Boolean {
+                val x=e.rawX;val y=e.rawY
+                val d=drag
+                if(d!=null) {
+                    when(e.actionMasked) {
+                        MotionEvent.ACTION_MOVE -> d.update(x,y)
+                        MotionEvent.ACTION_UP -> {d.update(x,y);d.release()}
+                        MotionEvent.ACTION_POINTER_DOWN,MotionEvent.ACTION_CANCEL -> close()
+                    }
+                    return true
+                }
+                if(e.actionMasked==MotionEvent.ACTION_DOWN && mode!=DrawerMode.RELEASE) {
+                    val pos=IntArray(2)
+                    grid.getLocationOnScreen(pos)
+                    down=Point(x,y)
+                    armed=grid.pointToPosition((x-pos[0]).toInt(),(y-pos[1]).toInt()) in entries.indices
+                    if(armed) postDelayed(begin,mode.delayMs)
+                } else if(e.actionMasked!=MotionEvent.ACTION_MOVE || hypot(x-down.x,y-down.y)>dp(8)) {
+                    armed=false;removeCallbacks(begin)
+                }
+                return super.dispatchTouchEvent(e)
+            }
+        }.apply { setOnClickListener {close()} }
         if(entries.isEmpty()) {
-            panel.addView(label(t("请在浮光的快捷应用页添加应用","Add apps in Luma · Shortcuts","浮光のショートカットで追加"),14,ink),-1,gridHeight)
-        } else panel.addView(grid,-1,gridHeight)
-        val layout=FrameLayout.LayoutParams(panelWidth,-2,Gravity.CENTER)
-        if(start!=null) {
-            layout.gravity=Gravity.TOP or Gravity.LEFT
-            layout.leftMargin=(start.x.toInt()-panelWidth/2).coerceIn(0,width-panelWidth)
-            val bottomLimit=max(0,height-gridHeight-dp(112))
-            layout.topMargin=(start.y.toInt()-dp(34)).coerceIn(min(dp(36),bottomLimit),bottomLimit)
-            drag=DrawerDrag(grid,entries,start)
-        }
+            panel.addView(TextView(this).apply {
+                text="+";textSize=28f;gravity=Gravity.CENTER;setTextColor(0xff579ed9.toInt())
+                contentDescription=t("添加应用","Add apps","アプリを追加")
+                setOnClickListener {
+                    close()
+                    startActivity(Intent(this@Light,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        .putExtra("drawerSetup",true))
+                }
+            },-1,-1)
+        } else panel.addView(grid,-1,-1)
+        val layout=FrameLayout.LayoutParams(tray.width,tray.height,Gravity.TOP or Gravity.LEFT)
+        layout.leftMargin=tray.left;layout.topMargin=tray.top
+        if(start!=null) drag=DrawerDrag(grid,entries,start,layer,mode)
         layer.addView(panel,layout)
         drawer=layer
-        wm.addView(layer,params(-1,-1))
-        if(start==null && prefs.getInt("speed",0)!=2) {
-            panel.alpha=0f;panel.translationY=dp(20).toFloat()
-            panel.animate().translationY(0f).alpha(1f).setDuration(165).start()
+        val options=params(-1,-1)
+        if(start==null && prefs.getInt("back",2)==2 && Build.VERSION.SDK_INT>=31 && wm.isCrossWindowBlurEnabled) {
+            options.flags=options.flags or LP.FLAG_BLUR_BEHIND
+            options.setBlurBehindRadius(dp(12+prefs.getInt("blurPower",1)*10))
+        }
+        wm.addView(layer,options)
+        if(prefs.getInt("speed",0)!=2) {
+            panel.alpha=0f
+            panel.animate().alpha(1f).setDuration(125).start()
         }
     }
     private fun close() {
@@ -346,7 +459,7 @@ class Light : AccessibilityService(), SharedPreferences.OnSharedPreferenceChange
         }
         if(i<0 || (picking && choice<0)) return
         val target=current.apps.getOrNull(i)?.first ?: return
-        if(target==drawerId) return showDrawer()
+        if(target==drawerId) return showDrawer(at=current.fan.items[i])
         launch(target,choice)
     }
     private fun launch(target:ComponentName,choice:Int) {
@@ -599,44 +712,6 @@ class Light : AccessibilityService(), SharedPreferences.OnSharedPreferenceChange
             }
             invalidate()
         }
-        private val pen=Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            strokeCap=Paint.Cap.ROUND
-            strokeJoin=Paint.Join.ROUND
-        }
-        private fun drawPair(c:Canvas,p:WindowPair) {
-            p.items.forEachIndexed { i,pt ->
-                val active=choice==i
-                val color=if(i==0) 0xff116dc1.toInt() else 0xff7051bd.toInt()
-                val pale=if(i==0) 0xffd9efff.toInt() else 0xffeee5ff.toInt()
-                c.save()
-                c.translate(pt.x,pt.y)
-                val u=p.r/24f*(if(active) 1.14f else 1f)
-                c.scale(u,u)
-                pen.style=Paint.Style.FILL
-                pen.color=0x20203954
-                c.drawCircle(0f,1.5f,25f,pen)
-                pen.color=if(active) color else pale
-                c.drawCircle(0f,0f,24f,pen)
-                pen.style=Paint.Style.STROKE
-                pen.color=Color.WHITE
-                pen.strokeWidth=1.6f
-                c.drawCircle(0f,0f,23.5f,pen)
-                pen.color=if(active) Color.WHITE else color
-                pen.strokeWidth=2.3f
-                if(i==0) {
-                    c.drawRoundRect(-11f,-9f,11f,9f,2.7f,2.7f,pen)
-                    pen.style=Paint.Style.FILL
-                    c.drawRoundRect(-2f,-1f,8f,6f,1.3f,1.3f,pen)
-                } else {
-                    repeat(4) {
-                        c.drawLine(-10f,-4f,-10f,-10f,pen)
-                        c.drawLine(-10f,-10f,-4f,-10f,pen)
-                        c.rotate(90f)
-                    }
-                }
-                c.restore()
-            }
-        }
         override fun onDraw(c: Canvas) {
             if(drag!=null) return
             val o=fan.origin
@@ -683,7 +758,7 @@ class Light : AccessibilityService(), SharedPreferences.OnSharedPreferenceChange
                 icon.draw(c)
                 c.restore()
             }
-            pair?.let {drawPair(c,it)}
+            pair?.let {drawPair(c,it,choice)}
         }
         override fun onTouchEvent(e:MotionEvent): Boolean {
             if(closing) return true

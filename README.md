@@ -30,6 +30,16 @@ Open [Build Luma](https://github.com/yukitoketekita/Luma/actions/workflows/build
 
 Remap the first four actions in **Gestures**. Luma remembers portrait and landscape positions separately. Per-app window sizing is experimental and may be ignored by Android.
 
+## Compact drawer · 0.10.0
+
+The drawer opens near your finger and shows up to five icons per row. Tap outside to close it. Under **Apps → Drawer actions**, choose how to launch an app.
+
+| Mode | Gesture |
+| --- | --- |
+| Release to launch | Slide to an icon and lift your finger, or tap it. |
+| Hold for window mode (default) | Hold over an app for 0.4 seconds, then slide to blue for a floating window or purple for full screen and release. |
+| Hold to launch | Stay on an icon for 0.55 seconds to launch without lifting your finger. |
+
 ## What's new in 0.9.0
 
 - **App drawer** · Choose apps under **Apps**. Hover over the drawer icon for 0.4 seconds, slide to an app, then release to launch. Hover over an app in the radial menu to choose a window mode.

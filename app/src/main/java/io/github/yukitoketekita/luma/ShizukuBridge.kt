@@ -61,7 +61,7 @@ class ShizukuBridge(private val context:Context,private val refresh:()->Unit) {
     private var disposed=false
     private var connection:ServiceConnection?=null
     private val args=Shizuku.UserServiceArgs(ComponentName(context,BackgroundCheck::class.java))
-        .daemon(false).tag("luma.background").processNameSuffix("background_check").version(9)
+        .daemon(false).tag("luma.background").processNameSuffix("background_check").version(10)
     val busy get()=connection!=null
     var report:BackgroundReport?=null
         private set

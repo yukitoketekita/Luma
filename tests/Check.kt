@@ -1,6 +1,20 @@
 package io.github.yukitoketekita.luma
 
 fun main() {
+    var trays=0
+    for((w,h) in listOf(1280 to 800,800 to 1280,360 to 640,640 to 360,120 to 120,3040 to 1904)) {
+        for(d in listOf(1f,1.5f,2.75f).filter {minOf(w,h)>=120*it})
+        for(n in listOf(0,1,2,3,4,5,6,9,20,21,80))
+        for(x in listOf(0,w/4,w/2,w)) for(y in listOf(0,h/2,h)) {
+            val t=Tray.place(n,x,y,w,h,d)
+            check(t.left>=0 && t.top>=0 && t.left+t.width<=w && t.top+t.height<=h)
+            check(t.columns in 1..5 && t.rows in 1..4)
+            if(n==5 && w==1280 && d==1f) check(t.width==276 && t.height==68)
+            trays++
+        }
+    }
+    check(DrawerMode.WINDOW.delayMs==400L && DrawerMode.AUTO.delayMs==550L)
+    println("$trays drawer layouts OK")
     val outputs=listOf(
         "No operations.\nDefault mode: allow" to BackgroundMode.ALLOWED,
         "RUN_ANY_IN_BACKGROUND: allow; time=+15m" to BackgroundMode.ALLOWED,

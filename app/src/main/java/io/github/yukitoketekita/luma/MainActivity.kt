@@ -320,7 +320,7 @@ class MainActivity : Activity() {
     override fun onCreate(state:Bundle?) {
         if(night) setTheme(android.R.style.Theme_Material_NoActionBar)
         super.onCreate(state)
-        page=state?.getInt("page")?:0
+        page=state?.getInt("page")?:if(intent.getBooleanExtra("drawerSetup",false)) 1 else 0
         expanded=state?.getBoolean("expanded")?:false
         root=stack(wide).apply {setBackgroundColor(bg)}
         nav=stack(!wide).apply {background=box(card,if(wide) 24 else 0);pad(if(wide) 10 else 4,10)}
@@ -353,6 +353,10 @@ class MainActivity : Activity() {
         }
     }
     override fun onSaveInstanceState(out:Bundle) {out.putInt("page",page);out.putBoolean("expanded",expanded);super.onSaveInstanceState(out)}
+    override fun onNewIntent(intent:Intent) {
+        super.onNewIntent(intent)
+        if(intent.getBooleanExtra("drawerSetup",false)) navigate(1)
+    }
     override fun onResume() {
         super.onResume()
         setTaskVisibility()
@@ -389,7 +393,7 @@ class MainActivity : Activity() {
         }
         if(wide) {
             nav.put(View(this),-1,0,1f)
-            nav.put(txt("Luma   0.9.0",12,muted).apply {pad(14)})
+            nav.put(txt("Luma   0.10.0",12,muted).apply {pad(14)})
         }
         val pad=maxOf(dp(if(wide) 22 else 18),(resources.displayMetrics.widthPixels-dp(if(wide) 960 else 680))/2)
         body.setPadding(pad,dp(14),pad,dp(32))
@@ -408,10 +412,17 @@ class MainActivity : Activity() {
             }
             1 -> { body.put(txt(t("菜单随位置展开，居中时从顶部顺时针排列。点击图标可更换应用或设置小窗。","The menu adapts to the button position. Tap to replace an app or set window mode.","位置に応じて配置します。タップで変更や小窓設定ができます。"),14,muted),gap=10)
                 tiles(false)
-                heading(t("应用抽屉","App drawer","アプリドロワー"))
+                heading(t("抽屉","Drawer","ドロワー"))
                 row(t("管理抽屉应用","Manage apps","アプリを管理"),drawerApps().size.toString(),
                     t("点选添加，再点移除。滑到抽屉停留 0.4 秒，继续滑向应用松手启动。","Tap to add or remove. Hover on the drawer for 0.4 s, then slide to an app.","タップで追加・解除。ドロワーで0.4秒待ち、アプリへ滑らせて離します。")) { pick(-1) }
                 toggle(t("在径向菜单显示抽屉","Show drawer in radial menu","メニューにドロワーを表示"),"drawerRing")
+                options(t("抽屉操作模式","Drawer actions","ドロワーの操作"),"drawerMode",
+                    t("松手启动|悬停选小窗或全屏|悬停直接启动","Release to launch|Hold for window mode|Hold to launch","離して起動|長押しで表示方法を選択|長押しで起動").split('|'),1,
+                    when(prefs.getInt("drawerMode",1)) {
+                        1 -> t("停在图标上 0.4 秒，滑向蓝色小窗或紫色全屏后松手。","Hold an icon for 0.4 s, then slide to blue for a window or purple for full screen.","0.4秒待ち、青の小窓か紫の全画面に滑らせて離します。")
+                        2 -> t("停在图标上 0.55 秒直接启动，无需松手。","Hold an icon for 0.55 s to launch without lifting.","0.55秒で指を離さずに起動します。")
+                        else -> t("滑到图标后松手，或轻点图标。","Slide and release, or tap an icon.","アイコンで指を離すかタップします。")
+                    })
                 heading(t("启动方式","Launch mode","起動方法"))
                 toggle(t("悬停选择小窗或全屏","Hold to choose window mode","長押しで表示方法を選択"),"hoverWindow",
                     t("选中应用后停留 0.4 秒，滑向蓝色小窗或紫色全屏图标松手。滑到空白处松手取消。",

@@ -135,3 +135,26 @@ fun parseBackground(raw:String):BackgroundMode {
         else -> BackgroundMode.UNKNOWN
     }
 }
+
+enum class DrawerMode(val delayMs:Long) { RELEASE(0), WINDOW(400), AUTO(550) }
+
+data class Tray(val columns:Int,val rows:Int,val left:Int,val top:Int,val cell:Int,val pad:Int) {
+    val width get()=columns*cell+pad*2
+    val height get()=rows*cell+pad*2
+    companion object {
+        fun place(count:Int,x:Int,y:Int,w:Int,h:Int,density:Float):Tray {
+            fun px(n:Int)=(n*density).roundToInt()
+            val cell=px(52)
+            val pad=px(8)
+            val cols=minOf(count.coerceAtLeast(1),5,((w-4*pad)/cell).coerceAtLeast(1))
+            val rows=minOf(((count+cols-1)/cols).coerceAtLeast(1),4,((h-px(80)-2*pad)/cell).coerceAtLeast(1))
+            val width=cols*cell+2*pad
+            val height=rows*cell+2*pad
+            val left=(x-width/2).coerceIn(pad,maxOf(pad,w-width-pad))
+            val low=minOf(px(32),maxOf(0,h-height)/2)
+            val high=maxOf(low,h-height-px(44))
+            val top=if(y+px(12)<=high || y<h/2) y+px(12) else y-height-px(12)
+            return Tray(cols,rows,left,top.coerceIn(low,high),cell,pad)
+        }
+    }
+}
