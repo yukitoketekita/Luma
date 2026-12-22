@@ -1,6 +1,17 @@
 package io.github.yukitoketekita.luma
 
 fun main() {
+    check(tapDelay(Action.BACK,Action.OFF)==0L)
+    check(tapDelay(Action.BACK,Action.RECENTS)==150L)
+    check(tapDelay(Action.MENU,Action.OFF)==245L)
+    for (d in listOf(-1f,1f)) {
+        for (i in 1..719) {
+            val left=remainingTurn(i*d,360f*d)
+            check(left*d in 0f..359f && (i*d+left)%360f==0f)
+        }
+    }
+    check(remainingTurn(0f,360f)==0f && remainingTurn(45f,0f)==0f)
+    println("Back delays and continuous rotation OK")
     check(snowTurn(3,0,true)==360f)
     check(snowTurn(3,1,true)==-360f)
     check(snowTurn(3,2,true)==0f)

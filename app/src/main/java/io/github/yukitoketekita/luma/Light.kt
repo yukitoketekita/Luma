@@ -453,6 +453,7 @@ class Light : AccessibilityService(), SharedPreferences.OnSharedPreferenceChange
         val choice=current.choice
         val picking=current.pair!=null
         current.closing=true
+        dot?.finishSpin()
         if(current.speed==2) close() else {
             current.animate().alpha(0f).scaleX(.88f).scaleY(.88f).setDuration(if(current.speed==1) 75L else 125L)
                 .withEndAction { if(menu===current) close() }.start()
@@ -535,32 +536,46 @@ class Light : AccessibilityService(), SharedPreferences.OnSharedPreferenceChange
         private var ox=0
         private var oy=0
         private val fade=Runnable { animate().alpha(.2f*(1+prefs.getInt("opacity",2))).setDuration(380).setInterpolator(android.view.animation.DecelerateInterpolator()).start() }
+        private val endDragWindow=Runnable { motion.reset() }
         private val tap=Runnable { motion.reset(); act(binding(0),true) }
         private val hold=Runnable { if(motion.hold()) { buzz(); act(binding(2),true) } }
         private var turn:android.animation.ValueAnimator?=null
         var degrees=0f
             private set
-        fun turnOnce() {
-            val sweep=snowTurn(shape,prefs.getInt("spin",0),android.animation.ValueAnimator.areAnimatorsEnabled())
-            if(sweep==0f) return
+        private var spinning=false
+        private fun sweep()=snowTurn(shape,prefs.getInt("spin",0),android.animation.ValueAnimator.areAnimatorsEnabled())
+        fun turnOnce() = rotateBy(sweep(),false)
+        fun beginSpin() {
+            if(!spinning) rotateBy(sweep(),true)
+        }
+        fun finishSpin() {
+            if(!spinning) return
+            val left=remainingTurn(degrees,sweep())
+            spinning=false
             turn?.cancel()
+            rotateBy(left,false)
+        }
+        private fun rotateBy(delta:Float,loop:Boolean) {
+            if(delta==0f) return
+            turn?.cancel()
+            spinning=loop
             val from=degrees%360f
-            turn=android.animation.ValueAnimator.ofFloat(from,from+sweep).apply {
-                duration=650L
-                repeatCount=0
-                interpolator=android.view.animation.AccelerateDecelerateInterpolator()
+            turn=android.animation.ValueAnimator.ofFloat(from,from+delta).apply {
+                duration=if(loop) 4800L else maxOf(1L,(650f*abs(delta)/360f).roundToLong())
+                repeatCount=if(loop) android.animation.ValueAnimator.INFINITE else 0
+                interpolator=if(loop) android.view.animation.LinearInterpolator()
+                    else android.view.animation.AccelerateDecelerateInterpolator()
                 addUpdateListener {
                     degrees=it.animatedValue as Float
-                    invalidate()
-                    menu?.invalidate()
+                    if(menu==null) invalidate() else menu?.invalidate()
                 }
                 start()
             }
         }
         fun idle() { main.removeCallbacks(fade); main.postDelayed(fade,3000) }
-        fun cancel() {
-            turn?.cancel();turn=null;degrees=0f
-            main.removeCallbacks(tap); main.removeCallbacks(hold); main.removeCallbacks(fade)
+        fun cancel(dispose:Boolean=true) {
+            if(dispose) { turn?.cancel();turn=null;degrees=0f;spinning=false } else finishSpin()
+            main.removeCallbacks(endDragWindow); main.removeCallbacks(tap); main.removeCallbacks(hold); main.removeCallbacks(fade)
             motion.reset()
         }
         override fun onDraw(c: Canvas) {
@@ -601,7 +616,7 @@ class Light : AccessibilityService(), SharedPreferences.OnSharedPreferenceChange
         override fun onTouchEvent(e: MotionEvent): Boolean {
             when(e.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
-                    main.removeCallbacks(fade); main.removeCallbacks(tap)
+                    main.removeCallbacks(fade); main.removeCallbacks(endDragWindow); main.removeCallbacks(tap)
                     press(true);alpha=1f
                     sx=e.rawX; sy=e.rawY; ox=lp.x; oy=lp.y
                     motion.down()
@@ -613,8 +628,15 @@ class Light : AccessibilityService(), SharedPreferences.OnSharedPreferenceChange
                     track(e)
                     press(false)
                     when(motion.up()) {
-                        Phase.FIRST -> main.postDelayed(tap,245)
-                        Phase.SECOND -> act(binding(1))
+                        Phase.FIRST -> {
+                            val delay=tapDelay(binding(0),binding(1))
+                            if(delay==0L) {
+                                act(Action.BACK,true)
+                                main.postDelayed(endDragWindow,245)
+                            } else main.postDelayed(tap,delay)
+                        }
+                        Phase.SECOND -> if(tapDelay(binding(0),binding(1))==0L)
+                            act(Action.BACK,true) else act(binding(1))
                         Phase.SELECT -> if(binding(3)==Action.MENU) open(menu?.selected ?: -1) else act(binding(3))
                         Phase.DRAG -> {
                             prefs.edit().putFloat(configKey+"X",lp.x.toFloat()/(this@Light.width-size))
@@ -626,7 +648,7 @@ class Light : AccessibilityService(), SharedPreferences.OnSharedPreferenceChange
                 }
                 MotionEvent.ACTION_CANCEL, MotionEvent.ACTION_POINTER_DOWN -> {
                     if(motion.phase==Phase.DRAG) { lp.x=ox;lp.y=oy;wm.updateViewLayout(this,lp) }
-                    press(false);cancel(); close(); idle()
+                    press(false);cancel(false); close(); idle()
                 }
             }
             return true
@@ -641,21 +663,10 @@ class Light : AccessibilityService(), SharedPreferences.OnSharedPreferenceChange
         private val pulses=arrayOfNulls<android.animation.ValueAnimator>(apps.size)
         private var opening:android.animation.ValueAnimator?=null
         private val ease=android.view.animation.OvershootInterpolator(.84f)
-        private var spinAnimator:android.animation.ValueAnimator?=null
-        private var angle=0f
-        private var followOrb=false
+        private var slideSpin=false
         fun reveal(singleTurn:Boolean) {
-            followOrb=singleTurn
-            val direction=prefs.getInt("spin",0)
-            if(!singleTurn && shape==3 && direction!=2 && android.animation.ValueAnimator.areAnimatorsEnabled()) {
-                spinAnimator=android.animation.ValueAnimator.ofFloat(0f,if(direction==0) 360f else -360f).apply {
-                    duration=4800L
-                    repeatCount=android.animation.ValueAnimator.INFINITE
-                    interpolator=android.view.animation.LinearInterpolator()
-                    addUpdateListener { angle=it.animatedValue as Float; invalidate() }
-                    start()
-                }
-            }
+            slideSpin=!singleTurn
+            if(slideSpin) dot?.beginSpin()
             pivotX=fan.origin.x;pivotY=fan.origin.y
             if(speed==2) {progress=1f;invalidate();return}
             opening=android.animation.ValueAnimator.ofFloat(0f,1f).apply {
@@ -678,7 +689,7 @@ class Light : AccessibilityService(), SharedPreferences.OnSharedPreferenceChange
         }
         override fun onDetachedFromWindow() {
             removeCallbacks(expand)
-            spinAnimator?.cancel()
+            if(slideSpin) dot?.finishSpin()
             opening?.cancel();pulses.forEach {it?.cancel()};animate().cancel()
             super.onDetachedFromWindow()
         }
@@ -708,7 +719,7 @@ class Light : AccessibilityService(), SharedPreferences.OnSharedPreferenceChange
         private val expand=Runnable {
             if(menu===this && !closing && selected>=0 && pair==null) {
                 if(apps[selected].first==drawerId) {
-                    spinAnimator?.cancel()
+                    if(slideSpin) dot?.finishSpin()
                     showDrawer(Point(fingerX,fingerY))
                     buzz()
                     invalidate()
@@ -727,6 +738,7 @@ class Light : AccessibilityService(), SharedPreferences.OnSharedPreferenceChange
             pair?.let {
                 val hit=if(hypot(x-fan.origin.x,y-fan.origin.y)<min(dp(18).toFloat(),fan.radius*.22f)) -1 else it.hit(x,y)
                 if(choice!=hit) {
+                    if(slideSpin) { if(hit<0) dot?.finishSpin() else dot?.beginSpin() }
                     choice=hit
                     if(hit>=0) buzz()
                     invalidate()
@@ -736,6 +748,7 @@ class Light : AccessibilityService(), SharedPreferences.OnSharedPreferenceChange
             val next=fan.hit(x,y,slide)
             val changed=next!=selected
             if(changed) {
+                if(slideSpin) { if(next<0) dot?.finishSpin() else dot?.beginSpin() }
                 pulse(selected,0f);pulse(next,1f)
                 selected=next
                 if(next>=0) buzz()
@@ -753,7 +766,7 @@ class Light : AccessibilityService(), SharedPreferences.OnSharedPreferenceChange
             val phase=min(1f,progress*3)
             if(mode==2 && blurOn) c.drawColor(Color.argb((phase*18).toInt(),205,232,255))
             c.save()
-            c.rotate(if(followOrb) dot?.degrees ?: 0f else angle,o.x,o.y)
+            c.rotate(dot?.degrees ?: 0f,o.x,o.y)
             c.translate(o.x-size/2f,o.y-size/2f)
             drawOrb(c,size,shape,crystal,paint,tone)
             c.restore()

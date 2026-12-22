@@ -393,7 +393,7 @@ class MainActivity : Activity() {
         }
         if(wide) {
             nav.put(View(this),-1,0,1f)
-            nav.put(txt("Luma   1.0.0",12,muted).apply {pad(14)})
+            nav.put(txt("Luma   1.0.1",12,muted).apply {pad(14)})
         }
         val pad=maxOf(dp(if(wide) 22 else 18),(resources.displayMetrics.widthPixels-dp(if(wide) 960 else 680))/2)
         body.setPadding(pad,dp(14),pad,dp(32))
@@ -476,6 +476,10 @@ class MainActivity : Activity() {
     private fun gestureRows() {
         names.forEachIndexed { i,name ->
             options(name,"gesture$i",actions,if(i==3) 0 else i,when(i) {
+                0 -> if(binding(0)==Action.BACK) {
+                    if(binding(1)==Action.OFF) t("松手立即返回，双击拖动时第一击也会返回","Instant Back, including the first tap of a double-tap drag","即時に戻る。移動の最初のタップでも戻ります")
+                    else t("等待双击 150 毫秒，双击设为无操作可立即返回","150 ms for double tap. Set double tap to None for instant Back.","150ミリ秒待機。ダブルタップをなしにすると即座に戻ります")
+                } else ""
                 2 -> t("按住 0.5 秒","Hold for 0.5 s","0.5 秒長押し")
                 3 -> t("从悬浮键滑向应用图标","Slide toward an app","ボタンから内側へ")
                 else -> ""

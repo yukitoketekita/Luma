@@ -165,3 +165,15 @@ fun snowTurn(shape:Int,direction:Int,animations:Boolean):Float =
         1 -> -360f
         else -> 0f
     }
+
+fun tapDelay(single: Action, double: Action): Long = when {
+    single != Action.BACK -> 245L
+    double == Action.OFF -> 0L
+    else -> 150L
+}
+
+fun remainingTurn(angle: Float, sweep: Float): Float {
+    if (sweep == 0f) return 0f
+    val progress = (angle * sign(sweep)) % 360f
+    return if (progress == 0f) 0f else sign(sweep) * ((360f - progress) % 360f)
+}
