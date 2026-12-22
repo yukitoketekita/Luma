@@ -6,11 +6,11 @@ android {
     namespace = "io.github.yukitoketekita.luma"
     compileSdk = 35
     defaultConfig {
-        applicationId = "io.github.yukitoketekita.luma"
+        applicationId = "io.github.yukitoketekita.luma.stable"
         minSdk = 29
         targetSdk = 35
-        versionCode = 10
-        versionName = "0.10.0"
+        versionCode = 100
+        versionName = "1.0.0"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

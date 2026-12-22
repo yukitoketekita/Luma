@@ -10,6 +10,12 @@
 
 Slide from the snowflake toward an app and lift your finger to open it. Slide back to cancel. Luma arranges up to six shortcuts around the button and folds them into an arc near an edge or corner.
 
+## Luma 1.0.0
+
+A tap or long press spins the snowflake once. With the screenshot action, the snowflake reappears and spins after capture. Swiping through the radial menu keeps the continuous rotation. Choose clockwise, counterclockwise or off under **Style**.
+
+The stable app ID is `io.github.yukitoketekita.luma.stable`. It can coexist with 0.10 and 0.11 Preview. Pause the old button and configure the new installation separately. The Actions debug build uses a different signing key and cannot update a signed release.
+
 ## Install
 
 Open [Build Luma](https://github.com/yukitoketekita/Luma/actions/workflows/build.yml), select a successful run, and download **Luma-debug** under Artifacts while signed in. Extract the ZIP and install the APK. These are test builds. A different signing key prevents an in-place update. Uninstalling clears your settings.

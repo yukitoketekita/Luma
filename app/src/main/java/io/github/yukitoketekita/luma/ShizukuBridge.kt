@@ -6,7 +6,7 @@ import android.os.*
 import rikka.shizuku.Shizuku
 import java.util.concurrent.TimeUnit
 
-private const val APP="io.github.yukitoketekita.luma"
+private const val APP="io.github.yukitoketekita.luma.stable"
 private const val TOKEN="$APP.BackgroundCheck"
 private const val CHECK=1
 private const val ALLOW=2
@@ -61,7 +61,7 @@ class ShizukuBridge(private val context:Context,private val refresh:()->Unit) {
     private var disposed=false
     private var connection:ServiceConnection?=null
     private val args=Shizuku.UserServiceArgs(ComponentName(context,BackgroundCheck::class.java))
-        .daemon(false).tag("luma.background").processNameSuffix("background_check").version(10)
+        .daemon(false).tag("luma.background").processNameSuffix("background_check").version(100)
     val busy get()=connection!=null
     var report:BackgroundReport?=null
         private set

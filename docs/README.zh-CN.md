@@ -4,6 +4,12 @@
 
 浮光是为 Android 10 及以上手机和平板设计的悬浮启动器。从雪花滑向应用图标，松手即可启动。滑回中心即可取消。六个快捷应用会随悬浮键位置排成圆环或扇形。
 
+## 浮光 1.0.0
+
+单击和长按时雪花转一圈。截图时雪花暂时隐藏，恢复显示后再旋转。滑动选应用时保持慢速旋转。可在外观页选择顺时针、逆时针或关闭。
+
+正式版包名为 `io.github.yukitoketekita.luma.stable`，可与 0.10 和 0.11 预览版共存。请先暂停旧版悬浮键，再单独配置正式版。GitHub Actions 生成的调试包无法覆盖正式签名版。详见[安装与签名说明](../GUIDE.zh-CN.md)。
+
 ## 安装与配置
 
 1. 登录 GitHub，在 [Build Luma](https://github.com/yukitoketekita/Luma/actions/workflows/build.yml) 打开成功的构建，下载 Artifacts 下的 **Luma-debug**，解压并安装 APK。测试包的签名可能不同，无法覆盖安装时请留意卸载会清除配置。

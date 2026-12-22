@@ -418,7 +418,7 @@ class Light : AccessibilityService(), SharedPreferences.OnSharedPreferenceChange
         menu=null
         dot?.invalidate()
     }
-    private fun show() {
+    private fun show(singleTurn:Boolean=false) {
         if(menu!=null) return
         val apps=(0 until 6).mapNotNull { slot(it) }.mapNotNull { app ->
             runCatching { app to packageManager.getActivityIcon(app) }.getOrNull()
@@ -444,7 +444,7 @@ class Light : AccessibilityService(), SharedPreferences.OnSharedPreferenceChange
             options.setBlurBehindRadius(dp(12+prefs.getInt("blurPower",1)*10))
         }
         wm.addView(m,options)
-        m.reveal()
+        m.reveal(singleTurn)
     }
     private fun open(i: Int) {
         drag?.let { it.release();return }
@@ -493,9 +493,10 @@ class Light : AccessibilityService(), SharedPreferences.OnSharedPreferenceChange
             Toast.makeText(this,t("启动失败，请重新选择应用","Select the app again","アプリを選び直してください"),Toast.LENGTH_SHORT).show()
         }
     }
-    private fun act(action: Action) {
+    private fun act(action: Action,singleTurn:Boolean=false) {
+        if(singleTurn && action!=Action.SHOT) dot?.turnOnce()
         val code=when(action) {
-            Action.MENU -> return show()
+            Action.MENU -> return show(singleTurn)
             Action.DRAWER -> return showDrawer()
             Action.OFF -> return
             Action.HOME -> GLOBAL_ACTION_HOME
@@ -513,7 +514,13 @@ class Light : AccessibilityService(), SharedPreferences.OnSharedPreferenceChange
             val current=dot ?: return
             current.alpha=0f
             main.postDelayed({ perform() },90)
-            main.postDelayed({ current.alpha=1f; current.idle() },550)
+            main.postDelayed({
+                if(dot===current) {
+                    current.alpha=1f
+                    if(singleTurn) current.turnOnce()
+                    current.idle()
+                }
+            },550)
         } else perform()
     }
     private inner class Orb : View(this@Light) {
@@ -528,20 +535,46 @@ class Light : AccessibilityService(), SharedPreferences.OnSharedPreferenceChange
         private var ox=0
         private var oy=0
         private val fade=Runnable { animate().alpha(.2f*(1+prefs.getInt("opacity",2))).setDuration(380).setInterpolator(android.view.animation.DecelerateInterpolator()).start() }
-        private val tap=Runnable { motion.reset(); act(binding(0)) }
-        private val hold=Runnable { if(motion.hold()) { buzz(); act(binding(2)) } }
+        private val tap=Runnable { motion.reset(); act(binding(0),true) }
+        private val hold=Runnable { if(motion.hold()) { buzz(); act(binding(2),true) } }
+        private var turn:android.animation.ValueAnimator?=null
+        var degrees=0f
+            private set
+        fun turnOnce() {
+            val sweep=snowTurn(shape,prefs.getInt("spin",0),android.animation.ValueAnimator.areAnimatorsEnabled())
+            if(sweep==0f) return
+            turn?.cancel()
+            val from=degrees%360f
+            turn=android.animation.ValueAnimator.ofFloat(from,from+sweep).apply {
+                duration=650L
+                repeatCount=0
+                interpolator=android.view.animation.AccelerateDecelerateInterpolator()
+                addUpdateListener {
+                    degrees=it.animatedValue as Float
+                    invalidate()
+                    menu?.invalidate()
+                }
+                start()
+            }
+        }
         fun idle() { main.removeCallbacks(fade); main.postDelayed(fade,3000) }
         fun cancel() {
+            turn?.cancel();turn=null;degrees=0f
             main.removeCallbacks(tap); main.removeCallbacks(hold); main.removeCallbacks(fade)
             motion.reset()
         }
         override fun onDraw(c: Canvas) {
-            if(menu==null) drawOrb(c,size,shape,glyph,paint,tone)
+            if(menu==null) {
+                c.save()
+                c.rotate(degrees,size/2f,size/2f)
+                drawOrb(c,size,shape,glyph,paint,tone)
+                c.restore()
+            }
         }
         private fun press(down:Boolean) {
             val scale=if(down) .84f else 1f
             animate().cancel()
-            animate().scaleX(scale).scaleY(scale).rotation(if(down) 15f else 0f)
+            animate().scaleX(scale).scaleY(scale)
                 .setDuration(if(down) 105L else 245L)
                 .setInterpolator(if(down) android.view.animation.DecelerateInterpolator() else android.view.animation.OvershootInterpolator(1.35f)).start()
         }
@@ -610,9 +643,11 @@ class Light : AccessibilityService(), SharedPreferences.OnSharedPreferenceChange
         private val ease=android.view.animation.OvershootInterpolator(.84f)
         private var spinAnimator:android.animation.ValueAnimator?=null
         private var angle=0f
-        fun reveal() {
+        private var followOrb=false
+        fun reveal(singleTurn:Boolean) {
+            followOrb=singleTurn
             val direction=prefs.getInt("spin",0)
-            if(shape==3 && direction!=2 && android.animation.ValueAnimator.areAnimatorsEnabled()) {
+            if(!singleTurn && shape==3 && direction!=2 && android.animation.ValueAnimator.areAnimatorsEnabled()) {
                 spinAnimator=android.animation.ValueAnimator.ofFloat(0f,if(direction==0) 360f else -360f).apply {
                     duration=4800L
                     repeatCount=android.animation.ValueAnimator.INFINITE
@@ -718,7 +753,7 @@ class Light : AccessibilityService(), SharedPreferences.OnSharedPreferenceChange
             val phase=min(1f,progress*3)
             if(mode==2 && blurOn) c.drawColor(Color.argb((phase*18).toInt(),205,232,255))
             c.save()
-            c.rotate(angle,o.x,o.y)
+            c.rotate(if(followOrb) dot?.degrees ?: 0f else angle,o.x,o.y)
             c.translate(o.x-size/2f,o.y-size/2f)
             drawOrb(c,size,shape,crystal,paint,tone)
             c.restore()

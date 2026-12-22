@@ -158,3 +158,10 @@ data class Tray(val columns:Int,val rows:Int,val left:Int,val top:Int,val cell:I
         }
     }
 }
+
+fun snowTurn(shape:Int,direction:Int,animations:Boolean):Float =
+    if(shape!=3 || !animations) 0f else when(direction) {
+        0 -> 360f
+        1 -> -360f
+        else -> 0f
+    }

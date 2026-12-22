@@ -1,6 +1,12 @@
 package io.github.yukitoketekita.luma
 
 fun main() {
+    check(snowTurn(3,0,true)==360f)
+    check(snowTurn(3,1,true)==-360f)
+    check(snowTurn(3,2,true)==0f)
+    check(snowTurn(3,0,false)==0f)
+    for (shape in 0..2) check(snowTurn(shape,0,true)==0f)
+    println("Snowflake direction and disabled cases OK")
     var trays=0
     for((w,h) in listOf(1280 to 800,800 to 1280,360 to 640,640 to 360,120 to 120,3040 to 1904)) {
         for(d in listOf(1f,1.5f,2.75f).filter {minOf(w,h)>=120*it})

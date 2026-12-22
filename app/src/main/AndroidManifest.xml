@@ -15,27 +15,27 @@
     <application android:label="@string/app" android:icon="@drawable/luma" android:allowBackup="false" android:theme="@android:style/Theme.Material.Light.NoActionBar">
         <meta-data android:name="moe.shizuku.client.V3_SUPPORT" android:value="true"/>
         <provider android:name="rikka.shizuku.ShizukuProvider"
-            android:authorities="io.github.yukitoketekita.luma.shizuku"
+            android:authorities="io.github.yukitoketekita.luma.stable.shizuku"
             android:enabled="true" android:exported="true" android:multiprocess="false"
             android:permission="android.permission.INTERACT_ACROSS_USERS_FULL"/>
-        <service android:name=".Resident" android:exported="false"
+        <service android:name="io.github.yukitoketekita.luma.Resident" android:exported="false"
             android:stopWithTask="false" android:foregroundServiceType="specialUse">
             <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Ongoing user-enabled floating launcher with pause, resume and stop controls while other apps are in use"/>
         </service>
-        <receiver android:name=".Restore" android:exported="false">
+        <receiver android:name="io.github.yukitoketekita.luma.Restore" android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED"/>
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED"/>
             </intent-filter>
         </receiver>
-        <activity android:name=".MainActivity" android:launchMode="singleTop" android:exported="true">
+        <activity android:name="io.github.yukitoketekita.luma.MainActivity" android:launchMode="singleTop" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
         </activity>
-        <service android:name=".Light" android:exported="true" android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+        <service android:name="io.github.yukitoketekita.luma.Light" android:exported="true" android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
             <intent-filter><action android:name="android.accessibilityservice.AccessibilityService"/></intent-filter>
             <meta-data android:name="android.accessibilityservice" android:resource="@xml/service"/>
         </service>

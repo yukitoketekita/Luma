@@ -393,7 +393,7 @@ class MainActivity : Activity() {
         }
         if(wide) {
             nav.put(View(this),-1,0,1f)
-            nav.put(txt("Luma   0.10.0",12,muted).apply {pad(14)})
+            nav.put(txt("Luma   1.0.0",12,muted).apply {pad(14)})
         }
         val pad=maxOf(dp(if(wide) 22 else 18),(resources.displayMetrics.widthPixels-dp(if(wide) 960 else 680))/2)
         body.setPadding(pad,dp(14),pad,dp(32))
@@ -587,7 +587,7 @@ class MainActivity : Activity() {
             else t("系统模糊未启用，选模糊时将显示透明背景","Blur unavailable. Using a clear background.","ぼかしが無効なため透明になります")
         options(t("背景","Background","背景"),"back",t("透明|浅色玻璃|背景模糊","Clear|Glass|Blur","なし|ガラス|ぼかし").split('|'),2,hint)
         if(blur && prefs.getInt("back",2)==2) options(t("模糊强度","Blur strength","ぼかしの強さ"),"blurPower",t("轻柔|标准|强","Soft|Medium|Strong","弱|中|強").split('|'),1)
-        options(t("选应用时雪花旋转","Snowflake while selecting","選択中の雪の回転"),"spin",
+        options(t("雪花旋转方向","Snowflake rotation","雪の回転方向"),"spin",
             t("顺时针|逆时针|关闭","Clockwise|Counterclockwise|Off","時計回り|反時計回り|オフ").split('|'))
         options(t("展开动画","Animation","アニメーション"),"speed",t("轻柔|快速|关闭","Smooth|Fast|Off","なめらか|速い|オフ").split('|'))
         preview()

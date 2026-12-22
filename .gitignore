@@ -5,3 +5,7 @@ local.properties
 *.apk
 *.keystore
 *.jks
+
+*.p12
+*password*.txt
+key.properties
