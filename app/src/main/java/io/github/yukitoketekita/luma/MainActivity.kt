@@ -52,7 +52,7 @@ class MainActivity : Activity() {
     private val muted get()=tone("#536E86","#A1BCD4")
     private val accent get()=tone("#1966AC","#99D3FF")
     private val tint get()=tone("#DCEFFF","#243F59")
-    private val pages get()=t("概览|快捷应用|手势|外观","Overview|Apps|Gestures|Style","概要|アプリ|操作|外観").split('|')
+    private val pages get()=t("概览|快捷菜单|手势|外观","Overview|Menu|Gestures|Style","概要|メニュー|操作|外観").split('|')
     private val names get()=t("单击|双击|长按|滑动","Tap|Double tap|Hold|Swipe","タップ|ダブルタップ|長押し|スワイプ").split('|')
     private val actions get()=t("径向菜单|最近任务|截图|返回|主页|通知栏|快捷设置|锁屏|无操作|应用抽屉","Menu|Recents|Screenshot|Back|Home|Notifications|Quick settings|Lock|None|App drawer","メニュー|履歴|スクリーンショット|戻る|ホーム|通知|クイック設定|ロック|なし|アプリドロワー").split('|')
     private val worker=java.util.concurrent.Executors.newFixedThreadPool(2)
@@ -440,7 +440,10 @@ class MainActivity : Activity() {
                 heading(pages[2],t("自定义","Customize","編集")){navigate(2)}
                 gestureRows()
             }
-            1 -> { body.put(txt(t("菜单随位置展开，居中时从顶部顺时针排列。点击图标可更换应用或设置小窗。","The menu adapts to the button position. Tap to replace an app or set window mode.","位置に応じて配置します。タップで変更や小窓設定ができます。"),14,muted),gap=10)
+            1 -> {
+                ringSettings()
+                heading(t("快捷应用","Pinned apps","登録アプリ"))
+                body.put(txt(t("点击图标可更换应用或设置小窗。","Tap an icon to change its app or window mode.","タップでアプリや小窓設定を変更できます。"),14,muted),gap=8)
                 tiles(false)
                 heading(t("抽屉","Drawer","ドロワー"))
                 row(t("管理抽屉应用","Manage apps","アプリを管理"),drawerApps().size.toString(),
@@ -463,7 +466,7 @@ class MainActivity : Activity() {
             }
             2 -> { heading(t("触发动作","Actions","アクション"));gestureRows()
                 heading(t("移动与选择","Moving & selecting","移動と選択"))
-                body.put(txt(t("双击并按住拖动，松手停在原位。横竖屏分别记忆位置。\n\n滑向图标松手启动，滑回悬浮键取消。","Double-tap and drag to place anywhere. Portrait and landscape positions are saved separately.\n\nSlide to an icon and release to launch. Return to the button to cancel.","ダブルタップしてドラッグで移動。縦横の位置を個別に保存します。\n\nアイコンで指を離して起動、中央に戻すとキャンセル。"),15,muted).apply {background=box(card);pad(18);setLineSpacing(dp(5).toFloat(),1f)},gap=10)
+                body.put(txt(t("双击并按住拖动，松手停在原位。横竖屏分别记忆位置。\n\n滑向图标松手执行，滑回悬浮键取消。","Double-tap and drag to place anywhere. Portrait and landscape positions are saved separately.\n\nSlide to an icon and release. Return to the button to cancel.","ダブルタップしてドラッグで移動。縦横の位置を個別に保存します。\n\nアイコンで指を離して実行、中央に戻すとキャンセル。"),15,muted).apply {background=box(card);pad(18);setLineSpacing(dp(5).toFloat(),1f)},gap=10)
                 toggle(t("触感反馈","Haptics","触覚フィードバック"),"haptic")
             }
             3 -> style()
@@ -487,7 +490,7 @@ class MainActivity : Activity() {
         snow.animate().rotation(0f).scaleX(1f).scaleY(1f).setDuration(560).setInterpolator(android.view.animation.DecelerateInterpolator()).start()
         val left=stack().apply {setPaddingRelative(dp(20),dp(20),side+dp(20),dp(20))}
         left.put(txt(if(available) t("浮光已开启","Luma is on","浮光はオンです") else if(active) t("已暂停显示","Button hidden","一時停止中") else t("开启浮光","Enable Luma","浮光を有効にする"),21,ink,true))
-        left.put(txt(if(available) t("滑向图标，松手启动应用","Slide and release to launch","内側にスワイプして起動") else if(active) t("配置和位置已保留","Settings saved","設定を保存しました") else getString(resources.getIdentifier("info","string",packageName)),14,ink),gap=7)
+        left.put(txt(if(available) t("滑向图标，松手执行","Slide and release to run","アイコンに滑らせて実行") else if(active) t("配置和位置已保留","Settings saved","設定を保存しました") else getString(resources.getIdentifier("info","string",packageName)),14,ink),gap=7)
         left.put(pill(if(available) t("试用菜单","Try menu","試す") else if(active) t("恢复显示","Resume","再開") else t("无障碍设置","Accessibility","ユーザー補助"),true) {
             when {
                 available -> Light.preview?.invoke()
@@ -497,6 +500,33 @@ class MainActivity : Activity() {
         },-2,gap=16)
         frame.addView(left)
         body.put(frame,gap=16)
+    } 
+    private fun ringSettings() {
+        val mode=prefs.getInt("ringMode",0)
+        val mixed=t("应用与操作","Apps + actions","アプリと操作")
+        val only=t("仅系统操作","Actions only","操作のみ")
+        val apps=t("仅应用","Apps only","アプリのみ")
+        options(t("径向菜单内容","Radial menu","メニューの内容"),"ringMode",listOf(mixed,only,apps),0,
+            when(mode) {
+                1 -> t("直接滑向操作，松手执行。已配置的应用会保留。","Slide to an action and release. Pinned apps stay saved.","操作に滑らせて離すと実行します。アプリ設定は保持されます。")
+                2 -> t("只显示快捷应用和已启用的抽屉。","Show pinned apps and the optional drawer.","登録アプリと有効なドロワーを表示します。")
+                else -> t("滑到闪电停留 0.4 秒，再滑向操作松手。未配置应用和抽屉时直接显示操作。","Hold on the bolt for 0.4 s, then slide to an action and release. With no apps or drawer, actions appear first.","稲妻で0.4秒待ち、操作に滑らせて離します。アプリもドロワーもなければ操作を直接表示します。")
+            })
+        if(mode==2) return
+        val panel=stack().apply {background=box(card,16);pad(8,12)}
+        ringCommands.chunked(if(largeText) 2 else 3).forEachIndexed { index,group ->
+            val line=stack(true)
+            group.forEach { action ->
+                val cell=stack().apply {gravity=Gravity.CENTER}
+                cell.put(ImageView(this).apply {setImageDrawable(CommandIcon(action))},dp(36),dp(36))
+                cell.put(txt(actions[action.ordinal],13,ink,true).apply {gravity=Gravity.CENTER},gap=4)
+                line.put(cell,0,-2,1f)
+            }
+            panel.put(line,gap=if(index==0) 0 else 12)
+        }
+        heading(t("系统操作图例","Action icons","操作アイコン"))
+        body.put(panel,gap=8)
+        body.put(txt(t("滑回雪花取消。也可以点按闪电后再点操作。","Return to the snowflake to cancel. You can also tap the bolt, then an action.","雪の結晶に戻すとキャンセル。稲妻をタップしてから操作を選ぶこともできます。"),14,muted),gap=8)
     }
     private fun preview() {
         body.put(pill(t("试用径向菜单","Try radial menu","メニューを試す"),true) {
@@ -511,7 +541,7 @@ class MainActivity : Activity() {
                     else t("等待双击 150 毫秒，双击设为无操作可立即返回","150 ms for double tap. Set double tap to None for instant Back.","150ミリ秒待機。ダブルタップをなしにすると即座に戻ります")
                 } else ""
                 2 -> t("按住 0.5 秒","Hold for 0.5 s","0.5 秒長押し")
-                3 -> t("从悬浮键滑向应用图标","Slide toward an app","ボタンから内側へ")
+                3 -> t("从悬浮键滑向图标","Slide toward an icon","ボタンから内側へ")
                 else -> ""
             })
         }

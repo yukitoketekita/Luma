@@ -3,6 +3,7 @@ package io.github.yukitoketekita.luma
 import kotlin.math.*
 
 enum class Action { MENU, RECENTS, SHOT, BACK, HOME, SHADE, QUICK, LOCK, OFF, DRAWER }
+val ringCommands=listOf(Action.SHOT,Action.RECENTS,Action.BACK,Action.HOME,Action.SHADE,Action.QUICK)
 enum class Phase { IDLE, FIRST, WAITING, SECOND, DRAG, SELECT, DONE }
 
 class Motion {
@@ -43,7 +44,7 @@ class Fan private constructor(val origin:Point,val radius:Float,val items:List<P
         }
         // Sample the continuous visible arc, including runs crossing zero degrees.
         fun layout(o:Point,width:Float,height:Float,maxRadius:Float,pad:Float,n:Int=6,trigger:Float=.40f):Fan {
-            require(n in 1..7)
+            require(n in 1..8)
             val cap=min(maxRadius,(min(width,height)-2*pad)*.49f)
             var best:Fan?=null
             var bestScore=-1f

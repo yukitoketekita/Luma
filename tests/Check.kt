@@ -78,7 +78,7 @@ fun main() {
         val pad=minOf(33f,minOf(w,h)*.10f)
         for (u in 0..20) for(v in 0..20) {
             val o=Point(16f+(w-32)*u/20f,16f+(h-32)*v/20f)
-            for(n in 1..7) for(r in listOf(80f,180f,300f)) {
+            for(n in 1..8) for(r in listOf(80f,180f,300f)) {
             val threshold=when(r) {80f -> .25f;180f -> .4f;else -> 1f}
             val f=Fan.layout(o,w.toFloat(),h.toFloat(),r,pad,n,threshold)
             check(f.items.size==n && f.radius<=r)

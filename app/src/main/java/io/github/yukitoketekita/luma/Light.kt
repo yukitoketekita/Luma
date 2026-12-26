@@ -146,7 +146,6 @@ class Light : AccessibilityService(), SharedPreferences.OnSharedPreferenceChange
         }
     }
     private var drawer:View?=null
-    private val drawerId by lazy { ComponentName(this,Light::class.java) }
     private var drag:DrawerDrag?=null
     private val pen=Paint(Paint.ANTI_ALIAS_FLAG).apply {
         strokeCap=Paint.Cap.ROUND
@@ -418,22 +417,34 @@ class Light : AccessibilityService(), SharedPreferences.OnSharedPreferenceChange
         menu=null
         dot?.invalidate()
     }
+    private data class Entry(val icon:android.graphics.drawable.Drawable,
+        val app:ComponentName?=null,val command:Action?=null)
+    private fun commands()=ringCommands.map { Entry(CommandIcon(it),command=it) }
+    private fun layoutFor(n:Int)=Fan.layout(Point(lp.x+size/2f,lp.y+size/2f),
+        width.toFloat(),height.toFloat(),dp(prefs.getInt("radius",180)).toFloat(),
+        margin,n,prefs.getInt("trigger",40)/100f)
     private fun show(singleTurn:Boolean=false) {
         if(menu!=null) return
-        val apps=(0 until 6).mapNotNull { slot(it) }.mapNotNull { app ->
-            runCatching { app to packageManager.getActivityIcon(app) }.getOrNull()
+        val mode=prefs.getInt("ringMode",0)
+        val apps=mutableListOf<Entry>()
+        if(mode!=1) for(i in 0 until 6) {
+            val app=slot(i) ?: continue
+            runCatching { packageManager.getActivityIcon(app) }.getOrNull()?.let { apps.add(Entry(it,app)) }
+
         }
-        .toMutableList()
-        if(prefs.getBoolean("drawerRing",false)) {
+
+        if(mode!=1 && prefs.getBoolean("drawerRing",false)) {
             val icon=getDrawable(resources.getIdentifier("drawer","drawable",packageName))!!
-            apps.add(drawerId to icon)
+            apps.add(Entry(icon,command=Action.DRAWER))
         }
+        if(mode==1 || (mode==0 && apps.isEmpty())) apps.addAll(commands())
+        else if(mode==0) apps.add(Entry(CommandIcon(null),command=Action.MENU))
         if(apps.isEmpty()) {
             Toast.makeText(this,t("请先在浮光添加快捷应用","Add shortcuts in Luma first","先にアプリを追加してください"),Toast.LENGTH_SHORT).show()
             return
         }
-        val fan=Fan.layout(Point(lp.x+size/2f,lp.y+size/2f),width.toFloat(),height.toFloat(),dp(prefs.getInt("radius",180)).toFloat(),
-            margin,apps.size,prefs.getInt("trigger",40)/100f)
+        val fan=layoutFor(apps.size)
+
         val m=Palette(fan,apps)
         menu=m
         dot?.invalidate()
@@ -452,6 +463,18 @@ class Light : AccessibilityService(), SharedPreferences.OnSharedPreferenceChange
         if(current.closing) return
         val choice=current.choice
         val picking=current.pair!=null
+        val target=current.apps.getOrNull(i)
+        if(target?.command==Action.MENU) {
+            current.showCommands(false)
+            return
+        }
+        if(target?.command!=null && target.command in ringCommands) {
+            current.closing=true
+            dot?.finishSpin()
+            close()
+            act(target.command)
+            return
+        }
         current.closing=true
         dot?.finishSpin()
         if(current.speed==2) close() else {
@@ -459,9 +482,9 @@ class Light : AccessibilityService(), SharedPreferences.OnSharedPreferenceChange
                 .withEndAction { if(menu===current) close() }.start()
         }
         if(i<0 || (picking && choice<0)) return
-        val target=current.apps.getOrNull(i)?.first ?: return
-        if(target==drawerId) return showDrawer(at=current.fan.items[i])
-        launch(target,choice)
+        if(target==null) return
+        if(target.command==Action.DRAWER) return showDrawer(at=current.fan.items[i])
+        target.app?.let { launch(it,choice) }
     }
     private fun launch(target:ComponentName,choice:Int) {
         val intent=Intent.makeMainActivity(target).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -654,13 +677,13 @@ class Light : AccessibilityService(), SharedPreferences.OnSharedPreferenceChange
             return true
         }
     }
-    private inner class Palette(val fan: Fan,val apps:List<Pair<ComponentName,android.graphics.drawable.Drawable>>) : View(this@Light) {
+    private inner class Palette(var fan:Fan,var apps:List<Entry>) : View(this@Light) {
         var selected=-1
         val speed=prefs.getInt("speed",0)
         var closing=false
         private var progress=0f
-        private val zoom=FloatArray(apps.size)
-        private val pulses=arrayOfNulls<android.animation.ValueAnimator>(apps.size)
+        private val zoom=FloatArray(8)
+        private val pulses=arrayOfNulls<android.animation.ValueAnimator>(8)
         private var opening:android.animation.ValueAnimator?=null
         private val ease=android.view.animation.OvershootInterpolator(.84f)
         private var slideSpin=false
@@ -701,7 +724,7 @@ class Light : AccessibilityService(), SharedPreferences.OnSharedPreferenceChange
         private val rim=Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style=Paint.Style.STROKE;strokeWidth=resources.displayMetrics.density
         }
-        private val base=minOf(dp(23).toFloat(),fan.chord*.37f,margin*.66f)
+        private val base get()=minOf(dp(23).toFloat(),fan.chord*.37f,margin*.66f)
         private val frost=LinearGradient(0f,-base,base*.55f,base,
             intArrayOf(0xdfffffff.toInt(),0x65e3f3ff,0x459ad5ff,0xbbeaf9ff.toInt()),
             floatArrayOf(0f,.34f,.78f,1f),Shader.TileMode.CLAMP)
@@ -716,9 +739,28 @@ class Light : AccessibilityService(), SharedPreferences.OnSharedPreferenceChange
         var choice=-1
             private set
         private var anchor=fan.origin
+        private var entryPoint:Point?=null
+        fun showCommands(fromHover:Boolean) {
+            removeCallbacks(expand)
+            opening?.cancel()
+            pulses.forEach { it?.cancel() }
+            zoom.fill(0f)
+            selected=-1
+            entryPoint=if(fromHover) Point(fingerX,fingerY) else null
+            apps=commands()
+            fan=layoutFor(apps.size)
+            progress=1f
+            dot?.finishSpin()
+            buzz()
+            invalidate()
+        }
         private val expand=Runnable {
             if(menu===this && !closing && selected>=0 && pair==null) {
-                if(apps[selected].first==drawerId) {
+                if(apps[selected].command==Action.MENU) {
+                    showCommands(true)
+                    return@Runnable
+                }
+                if(apps[selected].command==Action.DRAWER) {
                     if(slideSpin) dot?.finishSpin()
                     showDrawer(Point(fingerX,fingerY))
                     buzz()
@@ -745,6 +787,11 @@ class Light : AccessibilityService(), SharedPreferences.OnSharedPreferenceChange
                 }
                 return
             }
+            // A stationary release after the menu swap must never fire a command.
+            entryPoint?.let {
+                if(hypot(x-it.x,y-it.y)<dp(16)) return
+                entryPoint=null
+            }
             val next=fan.hit(x,y,slide)
             val changed=next!=selected
             if(changed) {
@@ -756,7 +803,11 @@ class Light : AccessibilityService(), SharedPreferences.OnSharedPreferenceChange
             if(changed || hypot(x-anchor.x,y-anchor.y)>dp(10)) {
                 removeCallbacks(expand)
                 anchor=Point(x,y)
-                if(next>=0 && (hover || apps[next].first==drawerId)) postDelayed(expand,400)
+                if(next>=0) {
+                    val item=apps[next]
+                    if(item.command==Action.MENU || item.command==Action.DRAWER || (hover && item.app!=null))
+                        postDelayed(expand,400)
+                }
             }
             invalidate()
         }
@@ -786,7 +837,7 @@ class Light : AccessibilityService(), SharedPreferences.OnSharedPreferenceChange
                 c.translate(x,y)
                 val scale=growth*(1f+z*.20f)
                 c.scale(scale,scale)
-                val icon=apps[i].second
+                val icon=apps[i].icon
                 if(z>.01f) {
                     paint.shader=lens;paint.alpha=(z*245).toInt()
                     c.drawCircle(0f,0f,base*1.52f,paint)
