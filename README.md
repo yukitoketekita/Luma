@@ -10,19 +10,15 @@
 
 Slide from the snowflake toward an app and lift your finger to open it. Slide back to cancel. Luma arranges up to six shortcuts around the button and folds them into an arc near an edge or corner.
 
-## 1.0.3-actions · Preview
+## Luma 1.0.3
 
-[**Luma-1.0.3-actions.apk**](downloads/Luma-1.0.3-actions.apk)
+[Download signed APK](https://github.com/yukitoketekita/Luma/raw/main/downloads/Luma-1.0.3.apk)
 
-In Menu, use the arrows to reorder system actions and the minus button to remove one. Add brings removed actions back and offers optional Lock. Your order is shared by the direct and lightning menus. Restore defaults returns to the original six actions.
+Install over stable 1.0.0 or 1.0.1 to keep your settings. Luma · Actions uses separate storage. Pause its floating button before enabling the stable app.
 
-[Branch builds](https://github.com/yukitoketekita/Luma/actions/workflows/build.yml?query=branch%3Aui%2Fadaptive-settings-101) · Download Luma-debug from a successful run. This preview uses a separate package. Its debug signing key can vary between runs.
-
-Use Menu to choose actions, apps or both. Hold the lightning bolt for 0.4 seconds, slide to a command and release. Return to the snowflake to cancel. This build fixes the notification title when Android supplies a literal label.
-
-## Luma 1.0.1
-
-[Download signed APK](https://github.com/yukitoketekita/Luma/raw/main/downloads/Luma-1.0.1.apk)
+- Choose actions, apps or both in Menu. Reorder actions with the arrows, remove with minus, add Lock or restore the original six.
+- Hold the lightning bolt for 0.4 seconds, slide to an action and release. Return to the snowflake to cancel.
+- Fixes foreground notification titles and adapts navigation to landscape, split-screen and tablet windows.
 
 A tap or long press spins the snowflake once. With the screenshot action, the snowflake reappears and spins after capture. When selection ends, the snowflake finishes its current turn. A single tap assigned to Back waits 150 ms, or runs immediately if double-tap is disabled. Choose clockwise, counterclockwise or off under **Style**.
 
@@ -30,11 +26,11 @@ The stable app ID is `io.github.yukitoketekita.luma.stable`. It can coexist with
 
 ## Install
 
-Open [Build Luma](https://github.com/yukitoketekita/Luma/actions/workflows/build.yml), select a successful run, and download **Luma-debug** under Artifacts while signed in. Extract the ZIP and install the APK. These are test builds. A different signing key prevents an in-place update. Uninstalling clears your settings.
+Open the signed APK above and install it.
 
 ## Set up
 
-1. Open **Apps** and search by name or package to assign up to six shortcuts.
+1. Open **Menu** and search by name or package to assign up to six shortcuts.
 2. Open **Overview**, select **Accessibility**, and enable Luma in Android settings.
 3. Choose a shape, color, size and idle opacity under **Style**. The blur option requires Android 12 or later and system support. When unavailable, the background stays clear.
 
@@ -50,7 +46,7 @@ Remap the first four actions in **Gestures**. Luma remembers portrait and landsc
 
 ## Compact drawer · 0.10.0
 
-The drawer opens near your finger and shows up to five icons per row. Tap outside to close it. Under **Apps → Drawer actions**, choose how to launch an app.
+The drawer opens near your finger and shows up to five icons per row. Tap outside to close it. Under **Menu / Drawer actions**, choose how to launch an app.
 
 | Mode | Gesture |
 | --- | --- |
@@ -60,7 +56,7 @@ The drawer opens near your finger and shows up to five icons per row. Tap outsid
 
 ## What's new in 0.9.0
 
-- **App drawer** · Choose apps under **Apps**. Hover over the drawer icon for 0.4 seconds, slide to an app, then release to launch. Hover over an app in the radial menu to choose a window mode.
+- **App drawer** · Choose apps under **Menu**. Hover over the drawer icon for 0.4 seconds, slide to an app, then release to launch. Hover over an app in the radial menu to choose a window mode.
 - **Background operation** · Open **Overview** to enable the optional foreground notification, restore it after reboot, check battery settings or hide the settings card from Recents.
 - **Optional Shizuku integration** · Start Shizuku (API 13+) and authorize Luma under **Overview → Background operation**. Check Luma’s background access and standby bucket. Only when restricted, you can confirm a change to Luma’s own `RUN_ANY_IN_BACKGROUND` setting. Luma reads the result back. Revoking Shizuku access does not undo a change. Use Android app settings to restrict background use again.
 

@@ -19,22 +19,3 @@ jobs:
         with:
           name: Luma-debug
           path: app/build/outputs/apk/debug/*.apk
-      - name: Prepare unsigned release and source for offline signing
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        run: |
-          gradle :app:assembleRelease
-          mkdir -p staging
-          sdk="$ANDROID_HOME/build-tools/35.0.0"
-          "$sdk/zipalign" -f -P 16 4 app/build/outputs/apk/release/app-release-unsigned.apk staging/aligned.apk
-          "$sdk/zipalign" -c -P 16 4 staging/aligned.apk
-          "$sdk/aapt" dump badging staging/aligned.apk > staging/badging.txt
-          git archive --format=zip --prefix=Luma-1.0.3/ -o staging/Luma-1.0.3-source.zip HEAD -- . ':!downloads'
-          cp "$sdk/lib/apksigner.jar" staging/apksigner.jar
-          cd staging
-          sha256sum aligned.apk Luma-1.0.3-source.zip apksigner.jar > checksums.txt
-      - uses: actions/upload-artifact@v4
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        with:
-          name: Luma-release-inputs
-          path: staging/
-          retention-days: 1
