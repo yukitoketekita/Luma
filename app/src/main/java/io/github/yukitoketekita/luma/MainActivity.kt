@@ -29,7 +29,22 @@ fun Context.label(i: Int): String {
 
 class MainActivity : Activity() {
     private val night get()=resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK==Configuration.UI_MODE_NIGHT_YES
-    private val wide get()=resources.configuration.screenWidthDp>=720
+    private object LayoutSpec {
+        const val MEDIUM=600
+        const val EXPANDED=840
+        const val RAIL=96
+        const val SIDEBAR=192
+        const val MAX_CONTENT=760
+        const val TOUCH=48
+        const val GAP=8
+        const val EDGE=16
+    }
+    private val windowDp get()=resources.configuration.screenWidthDp
+    private val wide get()=windowDp>=LayoutSpec.MEDIUM
+    private val sidebar get()=windowDp>=LayoutSpec.EXPANDED
+    private val largeText get()=resources.configuration.fontScale>=1.3f
+    private val navWidth get()=when {sidebar -> LayoutSpec.SIDEBAR; wide -> LayoutSpec.RAIL; else -> 0}
+    private val compactText get()=windowDp-navWidth<400 || largeText
     private fun tone(day:String,dark:String)=Color.parseColor(if(night) dark else day)
     private val bg get()=tone("#EFF6FC","#0E1824")
     private val card get()=tone("#FFFFFF","#192838")
@@ -89,23 +104,24 @@ class MainActivity : Activity() {
         }
     }
     private fun pill(s:String,filled:Boolean=false,fn:()->Unit)=txt(s,14,if(filled) card else accent,true).apply {
-        gravity=Gravity.CENTER;pad(17,11);background=box(if(filled) accent else tint,28);click(fn)
+        gravity=Gravity.CENTER;minHeight=dp(LayoutSpec.TOUCH);pad(16,12);background=box(if(filled) accent else tint,28);click(fn)
     }
     private fun heading(s:String,link:String="",go:()->Unit={}) {
         val bar=stack(true)
         bar.put(txt(s,18,ink,true),0,-2,1f)
-        if(link.isNotEmpty()) bar.put(txt(link,14,accent,true).apply {pad(8,6);click(go)},-2)
+        if(link.isNotEmpty()) bar.put(txt(link,14,accent,true).apply {gravity=Gravity.CENTER;minHeight=dp(LayoutSpec.TOUCH);minWidth=dp(LayoutSpec.TOUCH);pad(8,4);click(go)},-2)
         body.put(bar,gap=20)
     }
     private fun row(name:String,value:String,desc:String="",fn:()->Unit) {
-        val bar=stack(true).apply {background=box(card,17);pad(18,16);click(fn)}
+        val bar=stack(true).apply {background=box(card,16);pad(LayoutSpec.EDGE);click(fn)}
         val text=stack()
         text.put(txt(name,16,ink,true))
-        if(desc.isNotEmpty()) text.put(txt(desc,13,muted),gap=5)
+        if(compactText) text.put(txt(value,14,accent,true),gap=4)
+        if(desc.isNotEmpty()) text.put(txt(desc,13,muted),gap=4)
         bar.put(text,0,-2,1f)
-        bar.put(txt(value,14,accent,true).apply { maxWidth=dp(if(wide) 215 else 122) },-2,gap=8)
+        if(!compactText) bar.put(txt(value,14,accent,true).apply { maxWidth=dp(if(wide) 180 else 132) },-2,gap=8)
         bar.put(mark(5,muted),dp(17),dp(17),gap=6)
-        body.put(bar,gap=7)
+        body.put(bar,gap=LayoutSpec.GAP)
     }
     private val bridge by lazy { ShizukuBridge(this) {
         if(!isFinishing && !isDestroyed && page==0 && expanded) render()
@@ -247,7 +263,7 @@ class MainActivity : Activity() {
         }
     }
     private fun toggle(name:String,key:String,desc:String="") {
-        val bar=stack(true).apply {background=box(card,18);pad(18,12)}
+        val bar=stack(true).apply {background=box(card,16);pad(LayoutSpec.EDGE,12)}
         val texts=stack()
         texts.put(txt(name,16,ink,true))
         if(desc.isNotEmpty()) texts.put(txt(desc,13,muted),gap=4)
@@ -297,7 +313,7 @@ class MainActivity : Activity() {
         val cancel=FrameLayout(this).apply {
             pad(10);background=box(bg);addView(mark(6,muted));contentDescription=t("关闭","Close","閉じる");click {dialog.dismiss()}
         }
-        top.put(cancel,dp(40),dp(40))
+        top.put(cancel,dp(LayoutSpec.TOUCH),dp(LayoutSpec.TOUCH))
         frame.put(top)
         val content=stack()
         frame.put(ScrollView(this).apply { addView(content) },gap=12)
@@ -323,11 +339,20 @@ class MainActivity : Activity() {
         page=state?.getInt("page")?:if(intent.getBooleanExtra("drawerSetup",false)) 1 else 0
         expanded=state?.getBoolean("expanded")?:false
         root=stack(wide).apply {setBackgroundColor(bg)}
-        nav=stack(!wide).apply {background=box(card,if(wide) 24 else 0);pad(if(wide) 10 else 4,10)}
+        nav=stack(!wide).apply {setBackgroundColor(card);pad(if(wide) 8 else 4,8)}
         body=stack()
-        scroll=ScrollView(this).apply {addView(body);isVerticalScrollBarEnabled=false}
+        scroll=object:ScrollView(this@MainActivity) {
+            override fun onMeasure(w:Int,h:Int) {
+                val gutter=maxOf(dp(if(wide) 24 else LayoutSpec.EDGE),(View.MeasureSpec.getSize(w)-dp(LayoutSpec.MAX_CONTENT))/2)
+                if(paddingLeft!=gutter) setPadding(gutter,0,gutter,0)
+                super.onMeasure(w,h)
+            }
+        }.apply {addView(body)}
         if(wide) {
-            root.put(nav,dp(170),-1)
+            root.put(ScrollView(this).apply {
+                setBackgroundColor(card)
+                addView(nav)
+            },dp(navWidth),-1)
             root.put(scroll,0,-1,1f)
         } else {
             root.put(scroll,-1,0,1f)
@@ -347,8 +372,7 @@ class MainActivity : Activity() {
         if(Build.VERSION.SDK_INT<35) {window.statusBarColor=bg;window.navigationBarColor=bg}
         root.setOnApplyWindowInsetsListener { v,w ->
             val bars=if(Build.VERSION.SDK_INT>=30) w.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout()) else w.systemWindowInsets
-            val p=if(wide) dp(14) else 0
-            v.setPadding(p+bars.left,p+bars.top,p+bars.right,p+bars.bottom)
+            v.setPadding(bars.left,bars.top,bars.right,bars.bottom)
             w
         }
     }
@@ -374,33 +398,39 @@ class MainActivity : Activity() {
         val old=if(change) 0 else scroll.scrollY
         nav.removeAllViews();body.removeAllViews()
         if(wide) {
-            val brand=stack(true).apply {pad(8,14)}
+            val brand=stack(sidebar).apply {gravity=Gravity.CENTER;pad(8,16)}
             brand.put(logo(),dp(36),dp(36))
-            brand.put(txt("Luma",22,ink,true),-2,gap=8)
+            if(sidebar) brand.put(txt("Luma",22,ink,true),-2,gap=8)
             nav.put(brand)
         }
         pages.forEachIndexed { i,s ->
-            val item=stack(wide).apply {
+            val item=stack(sidebar).apply {
                 gravity=Gravity.CENTER
-                pad(if(wide) 14 else 2,if(wide) 14 else 6)
+                isSelected=i==page
+                isFocusable=true
+                minimumHeight=dp(LayoutSpec.TOUCH)
+                pad(if(sidebar) 12 else 2,if(wide) 12 else 8)
                 if(i==page) background=box(tint,18)
                 click { navigate(i) }
             }
             val col=if(i==page) accent else muted
             item.put(mark(i,col),dp(22),dp(22))
-            item.put(txt(s,if(wide) 15 else 12,col,i==page),if(wide) 0 else -2,-2,if(wide) 1f else 0f,if(wide) 12 else 5)
+            if(!sidebar && largeText) {item.contentDescription=s;item.tooltipText=s}
+            else item.put(txt(s,if(sidebar) 16 else 12,col,i==page).apply {
+                gravity=if(sidebar) Gravity.START else Gravity.CENTER
+            },if(sidebar) 0 else -1,-2,if(sidebar) 1f else 0f,if(sidebar) 12 else 4)
             if(wide) nav.put(item,gap=8) else nav.put(item,0,-2,1f)
         }
-        if(wide) {
-            nav.put(View(this),-1,0,1f)
-            nav.put(txt("Luma   1.0.1",12,muted).apply {pad(14)})
+        if(sidebar) {
+
+            nav.put(txt("Luma   "+packageManager.getPackageInfo(packageName,0).versionName,12,muted).apply {pad(12)})
         }
-        val pad=maxOf(dp(if(wide) 22 else 18),(resources.displayMetrics.widthPixels-dp(if(wide) 960 else 680))/2)
-        body.setPadding(pad,dp(14),pad,dp(32))
+
+        body.setPadding(0,dp(if(wide) 24 else 16),0,dp(32))
         val top=stack(true)
         if(!wide && page==0) top.put(logo(),dp(38),dp(38))
         top.put(txt(if(page==0) t("浮光","Luma","浮光") else pages[page],26,ink,true),0,-2,1f,if(!wide && page==0) 8 else 0)
-        if(page==0) top.put(txt(if(Light.connected) t("●  已连接","●  Connected","●  接続中") else t("未连接","Offline","未接続"),13,if(Light.connected) accent else muted,true),-2)
+        if(page==0 && !largeText) top.put(txt(if(Light.connected) t("●  已连接","●  Connected","●  接続中") else t("未连接","Offline","未接続"),13,if(Light.connected) accent else muted,true).apply {background=box(if(Light.connected) tint else card,24);pad(12,6)},-2)
         body.put(top)
         when(page) {
             0 -> { hero();toggle(t("显示悬浮键","Show floating button","ボタンを表示"),"enabled")
@@ -451,13 +481,13 @@ class MainActivity : Activity() {
             background=GradientDrawable(GradientDrawable.Orientation.TL_BR,intArrayOf(tone("#E1F2FF","#203E59"),tone("#BDDEFB","#20334A"))).apply {cornerRadius=dp(26).toFloat()}
         }
         val snow=logo().apply {alpha=.8f}
-        val side=dp(if(wide) 162 else 108)
-        frame.addView(snow,FrameLayout.LayoutParams(side,side,Gravity.END or Gravity.CENTER_VERTICAL).apply {marginEnd=dp(if(wide) 25 else 6)})
+        val side=dp(when {largeText || windowDp<360 -> 0; sidebar -> 128; else -> 88})
+        if(side>0) frame.addView(snow,FrameLayout.LayoutParams(side,side,Gravity.END or Gravity.CENTER_VERTICAL).apply {marginEnd=dp(16)})
         snow.rotation=-24f;snow.scaleX=.74f;snow.scaleY=.74f
         snow.animate().rotation(0f).scaleX(1f).scaleY(1f).setDuration(560).setInterpolator(android.view.animation.DecelerateInterpolator()).start()
-        val left=stack().apply {setPadding(dp(20),dp(22),side,dp(22))}
+        val left=stack().apply {setPaddingRelative(dp(20),dp(20),side+dp(20),dp(20))}
         left.put(txt(if(available) t("浮光已开启","Luma is on","浮光はオンです") else if(active) t("已暂停显示","Button hidden","一時停止中") else t("开启浮光","Enable Luma","浮光を有効にする"),21,ink,true))
-        left.put(txt(if(available) t("滑向图标，松手启动应用","Slide and release to launch","内側にスワイプして起動") else if(active) t("配置和位置已保留","Settings saved","設定を保存しました") else getString(resources.getIdentifier("info","string",packageName)),14,muted),gap=7)
+        left.put(txt(if(available) t("滑向图标，松手启动应用","Slide and release to launch","内側にスワイプして起動") else if(active) t("配置和位置已保留","Settings saved","設定を保存しました") else getString(resources.getIdentifier("info","string",packageName)),14,ink),gap=7)
         left.put(pill(if(available) t("试用菜单","Try menu","試す") else if(active) t("恢复显示","Resume","再開") else t("无障碍设置","Accessibility","ユーザー補助"),true) {
             when {
                 available -> Light.preview?.invoke()
@@ -541,7 +571,7 @@ class MainActivity : Activity() {
                     preview.invalidate()
                 }
             })
-            line.put(b,0,dp(46),1f)
+            line.put(b,0,dp(LayoutSpec.TOUCH),1f)
             content.put(line)
         }
         fun parse():Int? {
@@ -618,13 +648,13 @@ class MainActivity : Activity() {
         radius.setOnSeekBarChangeListener(listener)
         trigger.setOnSeekBarChangeListener(listener)
         update()
-        panel.put(ring);panel.put(radius,-1,dp(46))
-        panel.put(reach,gap=8);panel.put(trigger,-1,dp(46))
+        panel.put(ring);panel.put(radius,-1,dp(LayoutSpec.TOUCH))
+        panel.put(reach,gap=8);panel.put(trigger,-1,dp(LayoutSpec.TOUCH))
         panel.put(txt(t("空间不足时自动缩短半径，选中距离按实际半径计算。","The radius shrinks to fit. Selection scales with it.","画面に合わせて半径と選択距離を調整します。"),13,muted))
         body.put(panel,gap=10)
     }
     private fun tiles(compact:Boolean) {
-        val columns=if(wide && compact) 6 else 3
+        val columns=if(sidebar && compact && !largeText) 6 else 3
         val slots=(0 until 6).filter {slot(it)!=null}.toMutableList()
         (0 until 6).firstOrNull {slot(it)==null}?.let {slots.add(it)}
         slots.chunked(columns).forEachIndexed { r,group ->
@@ -645,7 +675,8 @@ class MainActivity : Activity() {
                 if(!compact) cell.put(txt(if(component==null) " " else if(prefs.getBoolean("free:"+component.packageName,false)) t("请求小窗","Window","小窓") else t("系统默认","Default","標準"),12,muted),-2,gap=5)
                 line.put(cell,0,-2,1f,if(col>0) 8 else 0)
             }
-            body.put(line,gap=10)
+            repeat(columns-group.size) { line.put(Space(this),0,0,1f,LayoutSpec.GAP) }
+            body.put(line,gap=LayoutSpec.GAP)
         }
     }
     private fun edit(i:Int,app:ComponentName) {
