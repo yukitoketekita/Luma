@@ -58,6 +58,12 @@ fun main() {
     m.down(); m.move(); check(!m.hold()); check(m.up()==Phase.SELECT)
     m.down(); m.up(); m.down(); m.move(); check(m.up()==Phase.DRAG)
     m.down(); m.reset(); check(!m.hold()); check(m.phase==Phase.IDLE)
+    check(Action.DRAWER.ordinal==9 && Action.MOVE.ordinal==10)
+    m.down();m.move(true);check(!m.hold(true));check(m.up()==Phase.DRAG)
+    m.down();check(m.hold(true));m.move(true);check(m.up()==Phase.DRAG)
+    m.down();check(m.hold(true));check(m.up()==Phase.HELD)
+    m.down();m.move(true);m.reset();check(m.phase==Phase.IDLE)
+    m.down();check(m.up()==Phase.FIRST);m.down();check(m.up()==Phase.SECOND)
     var cases=0
     for (right in listOf(true,false)) for (r in 60..132) {
         val o=Point(if(right) 750f else 25f,330f)

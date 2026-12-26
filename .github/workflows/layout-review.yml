@@ -1,7 +1,7 @@
 name: Luma layout review
 on:
   push:
-    branches: [ui/adaptive-settings-101]
+    branches: [ui/adaptive-settings-101, feature/direct-drag]
 permissions:
   contents: read
 jobs:
@@ -17,6 +17,10 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.11.1'
+      - name: Gesture and layout state tests
+        run: |
+          kotlinc app/src/main/java/io/github/yukitoketekita/luma/Motion.kt tests/Check.kt -include-runtime -d "$RUNNER_TEMP/check.jar"
+          java -jar "$RUNNER_TEMP/check.jar"
       - run: gradle :app:assembleDebug
       - run: sudo chmod 666 /dev/kvm
       - uses: reactivecircus/android-emulator-runner@v2

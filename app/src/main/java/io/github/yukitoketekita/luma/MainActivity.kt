@@ -301,7 +301,11 @@ class MainActivity : Activity() {
         val n=prefs.getInt(key,default)
         row(title,labels[n],desc) {
             val (dialog,content)=sheet(title)
-            labels.forEachIndexed { index,s ->
+            // Keep persisted ordinals stable while placing the two movement choices first.
+            val order=labels.indices.toMutableList()
+            if(key=="gesture3" && order.remove(Action.MOVE.ordinal)) order.add(1,Action.MOVE.ordinal)
+            order.forEach { index ->
+                val s=labels[index]
                 val item=stack(true).apply {
                     pad(16,14);background=box(if(n==index) tint else card,14)
                     click { prefs.edit().putInt(key,index).apply();dialog.dismiss();render() }
@@ -489,7 +493,9 @@ class MainActivity : Activity() {
             }
             2 -> { heading(t("触发动作","Actions","アクション"));gestureRows()
                 heading(t("移动与选择","Moving & selecting","移動と選択"))
-                body.put(txt(t("双击并按住拖动，松手停在原位。横竖屏分别记忆位置。\n\n滑向图标松手执行，滑回悬浮键取消。","Double-tap and drag to place anywhere. Portrait and landscape positions are saved separately.\n\nSlide to an icon and release. Return to the button to cancel.","ダブルタップしてドラッグで移動。縦横の位置を個別に保存します。\n\nアイコンで指を離して実行、中央に戻すとキャンセル。"),15,muted).apply {background=box(card);pad(18);setLineSpacing(dp(5).toFloat(),1f)},gap=10)
+                body.put(txt(if(binding(3)==Action.MOVE)
+                    t("按住雪花直接拖动，无需双击。横竖屏分别记忆位置。要保留径向菜单，可把单击设为径向菜单。","Drag the snowflake with one touch. Each orientation remembers its position. Assign Menu to Tap for quick access.","雪の結晶を直接ドラッグできます。縦横の位置は別々に保存されます。タップにメニューを割り当てられます。")
+                    else t("双击并按住拖动，松手停在原位。横竖屏分别记忆位置。\n\n滑向图标松手执行，滑回悬浮键取消。","Double-tap and drag to place anywhere. Portrait and landscape positions are saved separately.\n\nSlide to an icon and release. Return to the button to cancel.","ダブルタップしてドラッグで移動。縦横の位置を個別に保存します。\n\nアイコンで指を離して実行、中央に戻すとキャンセル。"),15,muted).apply {background=box(card);pad(18);setLineSpacing(dp(5).toFloat(),1f)},gap=10)
                 toggle(t("触感反馈","Haptics","触覚フィードバック"),"haptic")
             }
             3 -> style()
@@ -599,13 +605,16 @@ class MainActivity : Activity() {
     }
     private fun gestureRows() {
         names.forEachIndexed { i,name ->
-            options(name,"gesture$i",actions,if(i==3) 0 else i,when(i) {
+            val choices=if(i==3) actions+t("移动悬浮键","Move floating button","ボタンを移動") else actions
+            options(name,"gesture$i",choices,if(i==3) 0 else i,when(i) {
                 0 -> if(binding(0)==Action.BACK) {
                     if(binding(1)==Action.OFF) t("松手立即返回，双击拖动时第一击也会返回","Instant Back, including the first tap of a double-tap drag","即時に戻る。移動の最初のタップでも戻ります")
                     else t("等待双击 150 毫秒，双击设为无操作可立即返回","150 ms for double tap. Set double tap to None for instant Back.","150ミリ秒待機。ダブルタップをなしにすると即座に戻ります")
                 } else ""
-                2 -> t("按住 0.5 秒","Hold for 0.5 s","0.5 秒長押し")
-                3 -> t("从悬浮键滑向图标","Slide toward an icon","ボタンから内側へ")
+                2 -> if(binding(3)==Action.MOVE) t("按住 0.5 秒后原地松手执行","Hold for 0.5 s and release in place","0.5秒押してその場で離すと実行")
+                    else t("按住 0.5 秒","Hold for 0.5 s","0.5 秒長押し")
+                3 -> if(binding(3)==Action.MOVE) t("按住直接拖动，松手定位","Drag directly and release to place","そのままドラッグして移動")
+                    else t("可改为直接移动悬浮键","Choose Move floating button to drag directly","ボタンの移動に変更できます")
                 else -> ""
             })
         }

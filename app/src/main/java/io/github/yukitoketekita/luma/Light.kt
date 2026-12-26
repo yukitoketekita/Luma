@@ -529,7 +529,7 @@ class Light : AccessibilityService(), SharedPreferences.OnSharedPreferenceChange
         val code=when(action) {
             Action.MENU -> return show(singleTurn)
             Action.DRAWER -> return showDrawer()
-            Action.OFF -> return
+            Action.OFF, Action.MOVE -> return
             Action.HOME -> GLOBAL_ACTION_HOME
             Action.BACK -> GLOBAL_ACTION_BACK
             Action.RECENTS -> GLOBAL_ACTION_RECENTS
@@ -572,7 +572,13 @@ class Light : AccessibilityService(), SharedPreferences.OnSharedPreferenceChange
         private val fade=Runnable { animate().alpha(.2f*(1+prefs.getInt("opacity",2))).setDuration(380).setInterpolator(android.view.animation.DecelerateInterpolator()).start() }
         private val endDragWindow=Runnable { motion.reset() }
         private val tap=Runnable { motion.reset(); act(binding(0),true) }
-        private val hold=Runnable { if(motion.hold()) { buzz(); act(binding(2),true) } }
+        private var directDrag=false
+        private val hold=Runnable {
+            if(motion.hold(directDrag)) {
+                buzz()
+                if(!directDrag) act(binding(2),true)
+            }
+        }
         private var turn:android.animation.ValueAnimator?=null
         var degrees=0f
             private set
@@ -632,7 +638,7 @@ class Light : AccessibilityService(), SharedPreferences.OnSharedPreferenceChange
             val dy=e.rawY-sy
             if(hypot(dx,dy)>slop) {
                 main.removeCallbacks(hold)
-                motion.move()
+                motion.move(directDrag)
             }
             when(motion.phase) {
                 Phase.DRAG -> {
@@ -653,6 +659,7 @@ class Light : AccessibilityService(), SharedPreferences.OnSharedPreferenceChange
                     main.removeCallbacks(fade); main.removeCallbacks(endDragWindow); main.removeCallbacks(tap)
                     press(true);alpha=1f
                     sx=e.rawX; sy=e.rawY; ox=lp.x; oy=lp.y
+                    directDrag=binding(3)==Action.MOVE
                     motion.down()
                     if(motion.phase==Phase.FIRST) main.postDelayed(hold,500)
                 }
@@ -662,6 +669,7 @@ class Light : AccessibilityService(), SharedPreferences.OnSharedPreferenceChange
                     track(e)
                     press(false)
                     when(motion.up()) {
+                        Phase.HELD -> act(binding(2),true)
                         Phase.FIRST -> {
                             val delay=tapDelay(binding(0),binding(1))
                             if(delay==0L) {

@@ -2,22 +2,23 @@ package io.github.yukitoketekita.luma
 
 import kotlin.math.*
 
-enum class Action { MENU, RECENTS, SHOT, BACK, HOME, SHADE, QUICK, LOCK, OFF, DRAWER }
+enum class Action { MENU, RECENTS, SHOT, BACK, HOME, SHADE, QUICK, LOCK, OFF, DRAWER, MOVE }
 val ringCommands=listOf(Action.SHOT,Action.RECENTS,Action.BACK,Action.HOME,Action.SHADE,Action.QUICK)
-enum class Phase { IDLE, FIRST, WAITING, SECOND, DRAG, SELECT, DONE }
+enum class Phase { IDLE, FIRST, WAITING, SECOND, DRAG, SELECT, DONE, HELD }
 
 class Motion {
     var phase = Phase.IDLE
         private set
     fun down() { phase = if (phase == Phase.WAITING) Phase.SECOND else Phase.FIRST }
-    fun hold(): Boolean {
+    fun hold(defer:Boolean=false): Boolean {
         if (phase != Phase.FIRST) return false
-        phase = Phase.DONE
+        phase = if(defer) Phase.HELD else Phase.DONE
         return true
     }
-    fun move() {
+    fun move(direct:Boolean=false) {
         phase = when (phase) {
-            Phase.FIRST -> Phase.SELECT
+            Phase.FIRST -> if(direct) Phase.DRAG else Phase.SELECT
+            Phase.HELD -> Phase.DRAG
             Phase.SECOND -> Phase.DRAG
             else -> phase
         }

@@ -173,3 +173,41 @@ adb exec-out screencap -p > layouts/empty.png
 tap_label 'Restore default actions'
 adb shell run-as "$pkg" cat shared_prefs/luma.xml | grep -F '>SHOT,RECENTS,BACK,HOME,SHADE,QUICK<'
 adb shell settings delete secure enabled_accessibility_services
+
+# Exercise direct drag through Settings and check normalized portrait coordinates.
+sleep 1
+tap_label 'Gestures'
+tap_label 'Swipe'
+adb exec-out screencap -p > layouts/swipe-options.png
+tap_label 'Move floating button'
+adb exec-out screencap -p > layouts/direct-mode.png
+adb shell settings put secure enabled_accessibility_services "$pkg/io.github.yukitoketekita.luma.Light"
+adb shell settings put secure accessibility_enabled 1
+sleep 3
+check_center() {
+  sleep 1
+  adb exec-out run-as "$pkg" cat shared_prefs/luma.xml > layouts/position.xml
+  python3 - "$1" "$2" <<'PY'
+import sys,xml.etree.ElementTree as ET
+p={i.get("name"): i.get("value") for i in ET.parse("layouts/position.xml").getroot()}
+assert p["gesture3"]=="10"
+x,y=float(p["pos1X"])*350+20,float(p["pos1"])*844
+print("Saved position",x,y)
+assert abs(x-int(sys.argv[1]))<5 and abs(y-int(sys.argv[2]))<5
+PY
+}
+adb shell input swipe 366 481 112 320 320
+check_center 112 320
+adb exec-out screencap -p > layouts/moved.png
+adb shell 'input motionevent DOWN 112 320; sleep 0.8; input motionevent MOVE 240 430; input motionevent UP 240 430'
+check_center 240 430
+adb shell settings delete secure enabled_accessibility_services
+sleep 2
+adb shell settings put secure enabled_accessibility_services "$pkg/io.github.yukitoketekita.luma.Light"
+adb shell settings put secure accessibility_enabled 1
+sleep 3
+adb exec-out screencap -p > layouts/repositioned.png
+adb shell input tap 240 430
+sleep 1
+adb exec-out screencap -p > layouts/drag-tap.png
+adb shell settings delete secure enabled_accessibility_services
