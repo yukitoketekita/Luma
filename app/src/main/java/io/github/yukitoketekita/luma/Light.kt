@@ -419,10 +419,11 @@ class Light : AccessibilityService(), SharedPreferences.OnSharedPreferenceChange
     }
     private data class Entry(val icon:android.graphics.drawable.Drawable,
         val app:ComponentName?=null,val command:Action?=null)
-    private fun commands()=ringCommands.map { Entry(CommandIcon(it),command=it) }
+    private fun commands()=selectedCommands().map { Entry(CommandIcon(it),command=it) }
     private fun layoutFor(n:Int)=Fan.layout(Point(lp.x+size/2f,lp.y+size/2f),
         width.toFloat(),height.toFloat(),dp(prefs.getInt("radius",180)).toFloat(),
         margin,n,prefs.getInt("trigger",40)/100f)
+    private var lastEmptyHint = -3000L
     private fun show(singleTurn:Boolean=false) {
         if(menu!=null) return
         val mode=prefs.getInt("ringMode",0)
@@ -438,9 +439,15 @@ class Light : AccessibilityService(), SharedPreferences.OnSharedPreferenceChange
             apps.add(Entry(icon,command=Action.DRAWER))
         }
         if(mode==1 || (mode==0 && apps.isEmpty())) apps.addAll(commands())
-        else if(mode==0) apps.add(Entry(CommandIcon(null),command=Action.MENU))
+        else if(mode==0 && selectedCommands().isNotEmpty()) apps.add(Entry(CommandIcon(null),command=Action.MENU))
         if(apps.isEmpty()) {
-            Toast.makeText(this,t("请先在浮光添加快捷应用","Add shortcuts in Luma first","先にアプリを追加してください"),Toast.LENGTH_SHORT).show()
+            val now=SystemClock.uptimeMillis()
+            if(now-lastEmptyHint>2000L) {
+                lastEmptyHint=now
+                val hint=if(mode==2) t("请先添加快捷应用","Add a pinned app first","アプリを追加してください")
+                    else t("请在快捷菜单中添加操作","Add actions in Menu","メニューで操作を追加してください")
+                Toast.makeText(this,hint,Toast.LENGTH_SHORT).show()
+            }
             return
         }
         val fan=layoutFor(apps.size)
@@ -468,7 +475,7 @@ class Light : AccessibilityService(), SharedPreferences.OnSharedPreferenceChange
             current.showCommands(false)
             return
         }
-        if(target?.command!=null && target.command in ringCommands) {
+        if(target?.command!=null && target.command in availableCommands) {
             current.closing=true
             dot?.finishSpin()
             close()
@@ -751,7 +758,9 @@ class Light : AccessibilityService(), SharedPreferences.OnSharedPreferenceChange
             zoom.fill(0f)
             selected=-1
             entryPoint=if(fromHover) Point(fingerX,fingerY) else null
-            apps=commands()
+            val choices=commands()
+            if(choices.isEmpty()) {close();return}
+            apps=choices
             fan=layoutFor(apps.size)
             progress=1f
             dot?.finishSpin()

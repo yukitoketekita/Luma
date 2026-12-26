@@ -61,6 +61,13 @@ internal class CommandIcon(private val action:Action?) : Drawable() {
                 path.quadTo(32f,28f,35f,31f);path.close()
                 canvas.drawLine(22f,35f,26f,35f,pen)
             }
+            Action.LOCK -> {
+                canvas.drawRoundRect(14f,21f,34f,36f,3f,3f,pen)
+                path.moveTo(18f,21f);path.lineTo(18f,17f)
+                path.cubicTo(18f,9f,30f,9f,30f,17f)
+                path.lineTo(30f,21f)
+                canvas.drawLine(24f,27f,24f,30f,pen)
+            }
             Action.QUICK -> repeat(3) { i ->
                 val y=15f+i*9f
                 val x=if(i==1) 29f else 19f

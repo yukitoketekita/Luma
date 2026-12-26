@@ -19,6 +19,13 @@ fun Context.t(zh: String, en: String, ja: String) = when(resources.configuration
     "ja" -> ja
     else -> en
 }
+private const val ORDER_KEY="ringCommandOrder"
+internal val availableCommands=ringCommands+Action.LOCK
+internal fun Context.selectedCommands():List<Action> {
+    val saved=prefs.getString(ORDER_KEY,null) ?: return ringCommands
+    return saved.split(',').mapNotNull { name -> availableCommands.find { it.name==name } }.distinct()
+}
+
 fun Context.binding(i: Int) = Action.entries[prefs.getInt("gesture$i",if(i==3) 0 else i)]
 fun Context.slot(i: Int) = prefs.getString("slot$i", null)?.let(ComponentName::unflattenFromString)
 fun Context.label(i: Int): String {
@@ -100,6 +107,7 @@ class MainActivity : Activity() {
                 6 -> {ln(6,6,18,18);ln(6,18,18,6)}
                 7 -> {c.drawCircle(10f,10f,7f,pen);ln(15,15,21,21)}
                 8 -> {ln(4,12,10,18);ln(10,18,21,6)}
+                9 -> {c.drawCircle(12f,12f,9f,pen);ln(8,12,16,12)}
             }
         }
     }
@@ -437,13 +445,16 @@ class MainActivity : Activity() {
                 backgroundPanel()
                 heading(pages[1],t("管理全部","Manage","編集")){navigate(1)}
                 val ringMode=prefs.getInt("ringMode",0)
-                if(ringMode!=2) {
+                val chosen=selectedCommands()
+                if(ringMode!=2 && chosen.isEmpty()) {
+                    body.put(pill(t("添加系统操作","Add actions","操作を追加")) { navigate(1) },gap=8)
+                } else if(ringMode!=2) {
                     val line=stack(true).apply {
                         pad(8,12);background=box(card,16)
-                        contentDescription=ringCommands.joinToString(", ") { actions[it.ordinal] }
+                        contentDescription=chosen.joinToString(", ") { actions[it.ordinal] }
                         click { navigate(1) }
                     }
-                    ringCommands.forEach { action ->
+                    chosen.forEach { action ->
                         line.put(ImageView(this).apply {setImageDrawable(CommandIcon(action))},0,dp(36),1f)
                     }
                     body.put(line,gap=8)
@@ -525,20 +536,61 @@ class MainActivity : Activity() {
                 else -> t("滑到闪电停留 0.4 秒，再滑向操作松手。未配置应用和抽屉时直接显示操作。","Hold on the bolt for 0.4 s, then slide to an action and release. With no apps or drawer, actions appear first.","稲妻で0.4秒待ち、操作に滑らせて離します。アプリもドロワーもなければ操作を直接表示します。")
             })
         if(mode==2) return
-        val panel=stack().apply {background=box(card,16);pad(8,12)}
-        ringCommands.chunked(if(largeText) 2 else 3).forEachIndexed { index,group ->
-            val line=stack(true)
-            group.forEach { action ->
-                val cell=stack().apply {gravity=Gravity.CENTER}
-                cell.put(ImageView(this).apply {setImageDrawable(CommandIcon(action))},dp(36),dp(36))
-                cell.put(txt(actions[action.ordinal],13,ink,true).apply {gravity=Gravity.CENTER},gap=4)
-                line.put(cell,0,-2,1f)
-            }
-            panel.put(line,gap=if(index==0) 0 else 12)
+        val chosen=selectedCommands()
+        val unused=availableCommands.filterNot { it in chosen }
+        val add=t("添加","Add","追加")
+        fun save(items:List<Action>) {
+            prefs.edit().putString(ORDER_KEY,items.joinToString(",") { it.name }).apply()
+            render()
         }
-        heading(t("系统操作图例","Action icons","操作アイコン"))
-        body.put(panel,gap=8)
-        body.put(txt(t("滑回雪花取消。也可以点按闪电后再点操作。","Return to the snowflake to cancel. You can also tap the bolt, then an action.","雪の結晶に戻すとキャンセル。稲妻をタップしてから操作を選ぶこともできます。"),14,muted),gap=8)
+        heading(t("系统操作","System actions","システム操作"),if(unused.isEmpty()) "" else add) {
+            val (dialog,content)=sheet(t("添加系统操作","Add actions","操作を追加"))
+            unused.forEach { action ->
+                val name=actions[action.ordinal]
+                val item=stack(true).apply {
+                    pad(12,8)
+                    contentDescription="$add $name"
+                    click { dialog.dismiss();save(chosen+action) }
+                }
+                item.put(ImageView(this).apply {setImageDrawable(CommandIcon(action))},dp(36),dp(36))
+                item.put(txt(name,16,ink,true),0,-2,1f,12)
+                item.put(mark(4,accent),dp(20),dp(20))
+                content.put(item,gap=4)
+            }
+        }
+        body.put(txt(if(chosen.isEmpty())
+            t("尚未选择操作。点添加可重新选取。","No actions selected. Tap Add to choose one.","追加から操作を選んでください。")
+            else t("上下移动调整顺序，点减号移除。改动立即生效。","Use the arrows to reorder and minus to remove. Changes apply immediately.","矢印で並べ替え、マイナスで削除。変更はすぐに反映されます。"),14,muted),gap=4)
+        if(chosen.isNotEmpty()) {
+            val panel=stack().apply {background=box(card,16);pad(8,4)}
+            chosen.forEachIndexed { index,action ->
+                val name=actions[action.ordinal]
+                val line=stack(true).apply {pad(0,4)}
+                line.put(ImageView(this).apply {setImageDrawable(CommandIcon(action))},dp(32),dp(32))
+                line.put(txt(name,15,ink,true),0,-2,1f,8)
+                fun button(label:String,icon:View,enabledNow:Boolean=true,run:()->Unit) {
+                    val control=FrameLayout(this@MainActivity).apply {
+                        pad(12)
+                        addView(icon)
+                        contentDescription="$label $name"
+                        if(enabledNow) { isFocusable=true;click(run) }
+                        else { alpha=.25f;isEnabled=false }
+                    }
+                    line.put(control,dp(LayoutSpec.TOUCH),dp(LayoutSpec.TOUCH))
+                }
+                fun move(to:Int) {
+                    val next=chosen.toMutableList()
+                    next.add(to,next.removeAt(index))
+                    save(next)
+                }
+                button(t("上移","Move up","上へ"),mark(5,accent).apply {rotation=-90f},index>0) {move(index-1)}
+                button(t("下移","Move down","下へ"),mark(5,accent).apply {rotation=90f},index<chosen.lastIndex) {move(index+1)}
+                button(t("移除","Remove","削除"),mark(9,tone("#B33643","#FFB3BA"))) {save(chosen-action)}
+                panel.put(line)
+            }
+            body.put(panel,gap=8)
+        }
+        if(chosen!=ringCommands) body.put(pill(t("恢复默认顺序和操作","Restore default actions","初期設定に戻す")) {save(ringCommands)},gap=8)
     }
     private fun preview() {
         body.put(pill(t("试用径向菜单","Try radial menu","メニューを試す"),true) {

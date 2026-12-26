@@ -117,3 +117,59 @@ adb shell 'input motionevent MOVE 205 530; input motionevent UP 205 530'
 sleep 1
 adb shell dumpsys activity activities | grep -E 'mResumedActivity|topResumedActivity' | grep -i launcher
 adb shell settings delete secure enabled_accessibility_services
+
+# Check the actual editor after the mixed-menu tests on this disposable AVD.
+adb shell am force-stop "$pkg"
+adb shell "run-as $pkg sh -c 'cat > shared_prefs/luma.xml'" <<'XML'
+<map><int name="ringMode" value="1"/></map>
+XML
+open_editor() {
+  adb shell am start -W -n "$pkg/io.github.yukitoketekita.luma.MainActivity"
+  sleep 1
+  adb shell input tap 146 773
+  sleep 1
+}
+tap_label() {
+  adb shell uiautomator dump /sdcard/edit.xml >/dev/null
+  adb exec-out cat /sdcard/edit.xml > layouts/edit.xml
+  python3 - "$1" <<'PY'
+import re,sys,subprocess,xml.etree.ElementTree as ET
+key=sys.argv[1]
+for v in ET.parse("layouts/edit.xml").iter("node"):
+    if key not in (v.get("content-desc"),v.get("text")): continue
+    a,b,c,d=map(int,re.findall(r'\d+',v.get("bounds")))
+    assert v.get('enabled')=='true'
+    subprocess.run(['adb','shell','input','tap',str((a+c)//2),str((b+d)//2)],check=True)
+    break
+else: raise AssertionError(key)
+PY
+  sleep .5
+}
+open_editor
+tap_label 'Remove Recents'
+tap_label 'Remove Notifications'
+tap_label 'Remove Quick settings'
+tap_label 'Move up Home'
+tap_label 'Remove Back'
+tap_label 'Add'
+adb exec-out screencap -p > layouts/add-actions.png
+tap_label 'Add Back'
+adb shell am force-stop "$pkg"
+open_editor
+adb shell run-as "$pkg" cat shared_prefs/luma.xml | grep -F '>SHOT,HOME,BACK<'
+adb exec-out screencap -p > layouts/custom.png
+adb shell settings put secure enabled_accessibility_services "$pkg/io.github.yukitoketekita.luma.Light"
+adb shell settings put secure accessibility_enabled 1
+sleep 3
+adb shell input tap 366 481
+sleep 1
+adb exec-out screencap -p > layouts/three.png
+adb shell input tap 366 481
+sleep 1
+tap_label 'Remove Screenshot'
+tap_label 'Remove Home'
+tap_label 'Remove Back'
+adb exec-out screencap -p > layouts/empty.png
+tap_label 'Restore default actions'
+adb shell run-as "$pkg" cat shared_prefs/luma.xml | grep -F '>SHOT,RECENTS,BACK,HOME,SHADE,QUICK<'
+adb shell settings delete secure enabled_accessibility_services
