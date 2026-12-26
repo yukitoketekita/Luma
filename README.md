@@ -10,9 +10,11 @@
 
 Slide from the snowflake toward an app and lift your finger to open it. Slide back to cancel. Luma arranges up to six shortcuts around the button and folds them into an arc near an edge or corner.
 
-## 1.0.2-actions · Preview
+## 1.0.3-actions · Preview
 
-[**Luma-1.0.2-actions.apk**](downloads/Luma-1.0.2-actions.apk)
+[**Luma-1.0.3-actions.apk**](downloads/Luma-1.0.3-actions.apk)
+
+In Menu, use the arrows to reorder system actions and the minus button to remove one. Add brings removed actions back and offers optional Lock. Your order is shared by the direct and lightning menus. Restore defaults returns to the original six actions.
 
 [Branch builds](https://github.com/yukitoketekita/Luma/actions/workflows/build.yml?query=branch%3Aui%2Fadaptive-settings-101) · Download Luma-debug from a successful run. This preview uses a separate package. Its debug signing key can vary between runs.
 

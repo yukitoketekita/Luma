@@ -2,13 +2,15 @@
 
 轻触打开菜单，滑向图标选中应用，松手启动。适用于 Android 10 及以上。v1.0.1 为正式签名版，使用 Kotlin 和原生 View，设置页支持简体中文、英文及日文。
 
-## 1.0.2-actions 测试版
+## 1.0.3-actions 测试版
 
-[**Luma-1.0.2-actions.apk**](downloads/Luma-1.0.2-actions.apk)
+[**Luma-1.0.3-actions.apk**](downloads/Luma-1.0.3-actions.apk)
+
+打开快捷菜单，在系统操作里用上下按钮排序，点减号移除。点添加可放回已移除的操作，也可加入锁屏。直达和闪电菜单共用顺序。清空后可以重新添加，或一键恢复默认六项。
 
 [分支构建](https://github.com/yukitoketekita/Luma/actions/workflows/build.yml?query=branch%3Aui%2Fadaptive-settings-101) · 下载成功构建中的 Luma-debug。与正式版独立安装，测试签名可能随构建变化。
 
-在快捷菜单里选择仅系统操作、仅应用或应用与操作。混合模式下滑到闪电停留 0.4 秒，再滑向目标松手，滑回雪花取消。本版修复常驻通知读取应用名时的资源错误。
+在快捷菜单里选择仅系统操作、仅应用或应用与操作。混合模式下滑到闪电停留 0.4 秒，再滑向目标松手，滑回雪花取消。保留上一版对常驻通知读取应用名时资源错误的修复。
 
 ## 安装和升级
 
