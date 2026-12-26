@@ -46,6 +46,35 @@ sleep 1
 adb exec-out screencap -p > layouts/actions.png
 adb shell input tap 366 481
 sleep 1
+# Verify shade dispatch and resident notification on a disposable emulator.
+adb logcat -c
+adb shell input swipe 366 481 264 620 300
+sleep 1
+adb exec-out screencap -p > layouts/shade.png
+adb shell cmd statusbar collapse
+sleep 1
+adb shell pidof "$pkg"
+adb shell settings delete secure enabled_accessibility_services
+adb shell am force-stop "$pkg"
+adb shell run-as "$pkg" mkdir -p shared_prefs
+adb shell "run-as $pkg sh -c 'cat > shared_prefs/luma.xml'" <<'XML'
+<map><boolean name="keep.resident" value="true"/></map>
+XML
+adb shell pm grant "$pkg" android.permission.POST_NOTIFICATIONS
+adb shell am start -W -n "$pkg/io.github.yukitoketekita.luma.MainActivity"
+adb shell settings put secure enabled_accessibility_services "$pkg/io.github.yukitoketekita.luma.Light"
+adb shell settings put secure accessibility_enabled 1
+sleep 4
+adb logcat -d -s Luma:W AndroidRuntime:E > layouts/notification-log.txt
+adb shell dumpsys notification | grep -F "$pkg" > layouts/notification.txt || true
+grep -E 'NotificationRecord.*id=801 ' layouts/notification.txt
+if grep -E 'FATAL EXCEPTION|Cannot start foreground controls|Resources\$NotFoundException' layouts/notification-log.txt; then exit 1; fi
+adb shell input swipe 366 481 264 620 300
+sleep 2
+adb exec-out screencap -p > layouts/resident.png
+adb shell cmd statusbar collapse
+sleep 1
+adb shell pidof "$pkg"
 # Topmost icon is Screenshot. Use only a blank emulator with the app in front.
 adb shell input swipe 366 481 350 305 300
 sleep 3
