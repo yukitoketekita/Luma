@@ -10,6 +10,12 @@
 
 Slide from the snowflake toward an app and lift your finger to open it. Slide back to cancel. Luma arranges up to six shortcuts around the button and folds them into an arc near an edge or corner.
 
+## 1.0.2-actions · Preview
+
+[Branch builds](https://github.com/yukitoketekita/Luma/actions/workflows/build.yml?query=branch%3Aui%2Fadaptive-settings-101) · Download Luma-debug from a successful run. This preview uses a separate package. Its debug signing key can vary between runs.
+
+Use Menu to choose actions, apps or both. Hold the lightning bolt for 0.4 seconds, slide to a command and release. Return to the snowflake to cancel. This build fixes the notification title when Android supplies a literal label.
+
 ## Luma 1.0.1
 
 [Download signed APK](https://github.com/yukitoketekita/Luma/raw/main/downloads/Luma-1.0.1.apk)

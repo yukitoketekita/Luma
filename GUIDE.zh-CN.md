@@ -2,6 +2,12 @@
 
 轻触打开菜单，滑向图标选中应用，松手启动。适用于 Android 10 及以上。v1.0.1 为正式签名版，使用 Kotlin 和原生 View，设置页支持简体中文、英文及日文。
 
+## 1.0.2-actions 测试版
+
+[分支构建](https://github.com/yukitoketekita/Luma/actions/workflows/build.yml?query=branch%3Aui%2Fadaptive-settings-101) · 下载成功构建中的 Luma-debug。与正式版独立安装，测试签名可能随构建变化。
+
+在快捷菜单里选择仅系统操作、仅应用或应用与操作。混合模式下滑到闪电停留 0.4 秒，再滑向目标松手，滑回雪花取消。本版修复常驻通知读取应用名时的资源错误。
+
 ## 安装和升级
 
 正式版应用 ID 为 `io.github.yukitoketekita.luma.stable`，版本号 1.0.1，versionCode 101。可以保留旧版及其配置。先在旧版概览暂停悬浮键，再从安装器直接打开正式版，重新授权、选择快捷应用。两个应用数据独立。不要为了安装正式版卸载旧版。

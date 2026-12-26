@@ -4,6 +4,12 @@
 
 Luma は Android 10 以降のスマートフォンとタブレットで使えるフローティングランチャーです。雪の結晶からアプリのアイコンまで指を滑らせ、指を離すと起動します。中央に戻すとキャンセルできます。画面の端や隅では、6 個のアイコンが扇状に並びます。
 
+## 1.0.2-actions テスト版
+
+[ブランチのビルド](https://github.com/yukitoketekita/Luma/actions/workflows/build.yml?query=branch%3Aui%2Fadaptive-settings-101) から Luma-debug を取得できます。正式版とは別のアプリです。デバッグ署名はビルドごとに変わる場合があります。
+
+メニューで操作のみ、アプリのみ、両方を選択できます。稲妻で0.4秒待ち、操作に滑らせて離します。雪の結晶に戻すとキャンセルできます。常駐通知のアプリ名取得エラーを修正しました。
+
 ## 浮光 1.0.1
 
 [正式署名版 APK をダウンロード](https://github.com/yukitoketekita/Luma/raw/main/downloads/Luma-1.0.1.apk)

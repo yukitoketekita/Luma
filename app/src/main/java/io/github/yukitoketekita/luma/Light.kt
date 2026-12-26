@@ -532,7 +532,11 @@ class Light : AccessibilityService(), SharedPreferences.OnSharedPreferenceChange
             Action.SHOT -> GLOBAL_ACTION_TAKE_SCREENSHOT
         }
         fun perform() {
-            if(!performGlobalAction(code)) Toast.makeText(this,t("系统操作失败","Action unavailable","操作できません"),Toast.LENGTH_SHORT).show()
+            val done=try { performGlobalAction(code) } catch(e:RuntimeException) {
+                android.util.Log.w("Luma","System action declined: $action",e)
+                false
+            }
+            if(!done) Toast.makeText(this,t("系统操作失败","Action unavailable","操作できません"),Toast.LENGTH_SHORT).show()
         }
         if(action==Action.SHOT) {
             val current=dot ?: return

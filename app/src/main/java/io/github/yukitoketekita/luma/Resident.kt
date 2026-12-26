@@ -83,8 +83,8 @@ class Resident:Service(), SharedPreferences.OnSharedPreferenceChangeListener {
             else -> t("悬浮键运行中","Floating button active","動作中")
         }
         return Notification.Builder(this,CHANNEL)
-            .setSmallIcon(resources.getIdentifier("status_snow","drawable",packageName))
-            .setContentTitle(getString(applicationInfo.labelRes))
+            .setSmallIcon(R.drawable.status_snow)
+            .setContentTitle(applicationInfo.loadLabel(packageManager))
             .setContentText(state).setContentIntent(settings).setOnlyAlertOnce(true)
             .setShowWhen(false).setOngoing(true).setCategory(Notification.CATEGORY_SERVICE)
             .apply {
@@ -105,8 +105,13 @@ class Resident:Service(), SharedPreferences.OnSharedPreferenceChangeListener {
         if(current!==this) return
         val now=state()
         if(now==lastState) return
-        lastState=now
-        getSystemService(NotificationManager::class.java).notify(NOTICE,notification())
+        try {
+            getSystemService(NotificationManager::class.java).notify(NOTICE,notification())
+            lastState=now
+        } catch(e:RuntimeException) {
+            // Keep the existing foreground notification. Retry on the next state update.
+            Log.w("Luma","Cannot refresh foreground controls",e)
+        }
         changed?.invoke()
     }
     override fun onCreate() {
