@@ -11,6 +11,8 @@ internal class CommandIcon(private val action:Action?) : Drawable() {
     }
     private val path=Path()
     private var opacity=255
+    override fun getIntrinsicWidth()=48
+    override fun getIntrinsicHeight()=48
     override fun setAlpha(alpha:Int) { opacity=alpha; invalidateSelf() }
     override fun setColorFilter(filter:ColorFilter?) { pen.colorFilter=filter; invalidateSelf() }
     @Deprecated("Compatibility with Android 10")

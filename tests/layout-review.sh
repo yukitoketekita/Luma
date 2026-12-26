@@ -4,7 +4,7 @@ set -euo pipefail
 adb install -r app/build/outputs/apk/debug/*.apk
 mkdir -p layouts
 adb shell wm density 160
-pkg=io.github.yukitoketekita.luma.stable
+pkg=io.github.yukitoketekita.luma.stable.actions
 capture() {
   adb shell wm size "$1"
   adb shell settings put system font_scale "$2"
@@ -46,6 +46,13 @@ sleep 1
 adb exec-out screencap -p > layouts/actions.png
 adb shell input tap 366 481
 sleep 1
+# Topmost icon is Screenshot. Use only a blank emulator with the app in front.
+adb shell input swipe 366 481 350 305 300
+sleep 3
+adb shell ls /sdcard/Pictures/Screenshots/ | grep -i screenshot
+adb shell input keyevent KEYCODE_BACK
+adb shell am start -W -n "$pkg/io.github.yukitoketekita.luma.MainActivity"
+sleep 2
 # Swipe toward the fourth of six targets (Home), then verify the foreground changed.
 adb shell input swipe 366 481 205 530 300
 sleep 2

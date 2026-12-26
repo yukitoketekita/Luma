@@ -12,6 +12,12 @@ android {
         versionCode = 101
         versionName = "1.0.1"
     }
+    buildTypes {
+        getByName("debug") {
+            applicationIdSuffix = ".actions"
+            versionNameSuffix = "-actions"
+        }
+    }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
