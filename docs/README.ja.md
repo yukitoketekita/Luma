@@ -6,6 +6,8 @@ Luma は Android 10 以降のスマートフォンとタブレットで使える
 
 ## 1.0.2-actions テスト版
 
+[**Luma-1.0.2-actions.apk**](../downloads/Luma-1.0.2-actions.apk)
+
 [ブランチのビルド](https://github.com/yukitoketekita/Luma/actions/workflows/build.yml?query=branch%3Aui%2Fadaptive-settings-101) から Luma-debug を取得できます。正式版とは別のアプリです。デバッグ署名はビルドごとに変わる場合があります。
 
 メニューで操作のみ、アプリのみ、両方を選択できます。稲妻で0.4秒待ち、操作に滑らせて離します。雪の結晶に戻すとキャンセルできます。常駐通知のアプリ名取得エラーを修正しました。

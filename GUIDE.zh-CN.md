@@ -4,6 +4,8 @@
 
 ## 1.0.2-actions 测试版
 
+[**Luma-1.0.2-actions.apk**](downloads/Luma-1.0.2-actions.apk)
+
 [分支构建](https://github.com/yukitoketekita/Luma/actions/workflows/build.yml?query=branch%3Aui%2Fadaptive-settings-101) · 下载成功构建中的 Luma-debug。与正式版独立安装，测试签名可能随构建变化。
 
 在快捷菜单里选择仅系统操作、仅应用或应用与操作。混合模式下滑到闪电停留 0.4 秒，再滑向目标松手，滑回雪花取消。本版修复常驻通知读取应用名时的资源错误。
