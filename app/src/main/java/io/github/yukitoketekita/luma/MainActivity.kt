@@ -436,7 +436,19 @@ class MainActivity : Activity() {
             0 -> { hero();toggle(t("显示悬浮键","Show floating button","ボタンを表示"),"enabled")
                 backgroundPanel()
                 heading(pages[1],t("管理全部","Manage","編集")){navigate(1)}
-                tiles(true)
+                val ringMode=prefs.getInt("ringMode",0)
+                if(ringMode!=2) {
+                    val line=stack(true).apply {
+                        pad(8,12);background=box(card,16)
+                        contentDescription=ringCommands.joinToString(", ") { actions[it.ordinal] }
+                        click { navigate(1) }
+                    }
+                    ringCommands.forEach { action ->
+                        line.put(ImageView(this).apply {setImageDrawable(CommandIcon(action))},0,dp(36),1f)
+                    }
+                    body.put(line,gap=8)
+                }
+                if(ringMode==2 || (ringMode==0 && (0 until 6).any {slot(it)!=null})) tiles(true)
                 heading(pages[2],t("自定义","Customize","編集")){navigate(2)}
                 gestureRows()
             }

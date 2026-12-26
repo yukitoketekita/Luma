@@ -52,3 +52,32 @@ sleep 2
 adb shell dumpsys activity activities > layouts/after-home.txt
 grep -E 'mResumedActivity|topResumedActivity' layouts/after-home.txt | grep -i launcher
 adb shell settings delete secure enabled_accessibility_services
+
+# Seed a single app shortcut in this disposable debug install for the mixed ring.
+adb shell am force-stop "$pkg"
+adb shell run-as "$pkg" mkdir -p shared_prefs
+adb shell "run-as $pkg sh -c 'cat > shared_prefs/luma.xml'" <<'XML'
+<map><string name="slot0">com.android.settings/com.android.settings.Settings</string></map>
+XML
+adb shell am start -W -n "$pkg/io.github.yukitoketekita.luma.MainActivity"
+adb shell settings put secure enabled_accessibility_services "$pkg/io.github.yukitoketekita.luma.Light"
+adb shell settings put secure accessibility_enabled 1
+sleep 3
+adb shell input tap 366 481
+sleep 1
+adb exec-out screencap -p > layouts/mixed.png
+adb shell input tap 366 481
+sleep 1
+hover_bolt() {
+  adb shell 'input motionevent DOWN 366 481; input motionevent MOVE 343 635; sleep 0.65'
+}
+hover_bolt
+adb exec-out screencap -p > layouts/hover.png
+adb shell input motionevent UP 343 635
+sleep 1
+adb shell dumpsys activity activities | grep -E 'mResumedActivity|topResumedActivity' | grep -F "$pkg"
+hover_bolt
+adb shell 'input motionevent MOVE 205 530; input motionevent UP 205 530'
+sleep 1
+adb shell dumpsys activity activities | grep -E 'mResumedActivity|topResumedActivity' | grep -i launcher
+adb shell settings delete secure enabled_accessibility_services
