@@ -422,8 +422,7 @@ class MainActivity : Activity() {
             },if(sidebar) 0 else -1,-2,if(sidebar) 1f else 0f,if(sidebar) 12 else 4)
             if(wide) nav.put(item,gap=if(shortRail) 4 else 8) else nav.put(item,0,-2,1f)
         }
-        if(sidebar) {
-
+        if(sidebar && !shortRail) {
             nav.put(txt("Luma   "+packageManager.getPackageInfo(packageName,0).versionName,12,muted).apply {pad(12)})
         }
 
