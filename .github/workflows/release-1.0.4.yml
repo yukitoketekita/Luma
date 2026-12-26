@@ -1,0 +1,54 @@
+name: Verify and publish Luma 1.0.4
+on:
+  push:
+    branches: [main]
+    paths: ['downloads/Luma-1.0.4.apk']
+permissions:
+  contents: read
+jobs:
+  upgrade:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: |
+          cd downloads
+          sha256sum -c SHA256SUMS-1.0.4.txt
+          sdk="$ANDROID_HOME/build-tools/35.0.0"
+          for version in 1.0.3 1.0.4; do
+            "$sdk/apksigner" verify --verbose --print-certs "Luma-$version.apk" | tee /tmp/cert
+            grep -Fx 'Signer #1 certificate SHA-256 digest: 027962c5cdde4a50e2930bbf5664b792de1d90894c5cab9b93beb2a281e9a6a7' /tmp/cert
+          done
+          "$sdk/zipalign" -c -P 16 4 Luma-1.0.4.apk
+          sudo chmod 666 /dev/kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          script: |
+            adb install downloads/Luma-1.0.3.apk
+            adb shell am start -W -n io.github.yukitoketekita.luma.stable/io.github.yukitoketekita.luma.MainActivity
+            adb install -r downloads/Luma-1.0.4.apk
+            adb shell dumpsys package io.github.yukitoketekita.luma.stable | grep 'versionCode=104 '
+            adb shell am start -W -n io.github.yukitoketekita.luma.stable/io.github.yukitoketekita.luma.MainActivity
+            sleep 3
+            adb shell dumpsys activity activities | grep -E 'mResumedActivity|topResumedActivity' | grep -F io.github.yukitoketekita.luma.stable
+  publish:
+    needs: upgrade
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Publish signed APK and matching source
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd downloads
+          sha256sum -c SHA256SUMS-1.0.4.txt
+          gh release create v1.0.4 --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "浮光 · Luma 1.0.4" --notes-file ../docs/release-1.0.4.md Luma-1.0.4.apk Luma-1.0.4-source.zip SHA256SUMS-1.0.4.txt
+          gh release view v1.0.4 --repo "$GITHUB_REPOSITORY" --json url,isDraft,assets

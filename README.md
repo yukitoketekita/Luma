@@ -10,11 +10,13 @@
 
 Slide from the snowflake toward an app and lift your finger to open it. Slide back to cancel. Luma arranges up to six shortcuts around the button and folds them into an arc near an edge or corner.
 
-## Luma 1.0.3
+## Luma 1.0.4
 
-[Download signed APK](https://github.com/yukitoketekita/Luma/raw/main/downloads/Luma-1.0.3.apk)
+[Download signed APK](https://github.com/yukitoketekita/Luma/raw/main/downloads/Luma-1.0.4.apk)
 
-Install over stable 1.0.0 or 1.0.1 to keep your settings. Luma · Actions uses separate storage. Pause its floating button before enabling the stable app.
+In Gestures, open Swipe and select **Move floating button** to drag the snowflake with one touch. Your previous swipe setting stays in place until you change it. With direct drag enabled, a long press runs only when released in place. Keep Tap assigned to Menu for quick access.
+
+Install over stable 1.0.0, 1.0.1 or 1.0.3 to keep your settings. Luma · Actions uses separate storage. Pause its floating button before enabling the stable app.
 
 - Choose actions, apps or both in Menu. Reorder actions with the arrows, remove with minus, add Lock or restore the original six.
 - Hold the lightning bolt for 0.4 seconds, slide to an action and release. Return to the snowflake to cancel.
