@@ -397,7 +397,8 @@ class MainActivity : Activity() {
     private fun render(change:Boolean=false) {
         val old=if(change) 0 else scroll.scrollY
         nav.removeAllViews();body.removeAllViews()
-        if(wide) {
+        val shortRail=wide && resources.configuration.screenHeightDp<480
+        if(wide && !shortRail) {
             val brand=stack(sidebar).apply {gravity=Gravity.CENTER;pad(8,16)}
             brand.put(logo(),dp(36),dp(36))
             if(sidebar) brand.put(txt("Luma",22,ink,true),-2,gap=8)
@@ -409,7 +410,7 @@ class MainActivity : Activity() {
                 isSelected=i==page
                 isFocusable=true
                 minimumHeight=dp(LayoutSpec.TOUCH)
-                pad(if(sidebar) 12 else 2,if(wide) 12 else 8)
+                pad(if(sidebar) 12 else 2,when {shortRail -> 3; wide -> 12; else -> 8})
                 if(i==page) background=box(tint,18)
                 click { navigate(i) }
             }
@@ -419,7 +420,7 @@ class MainActivity : Activity() {
             else item.put(txt(s,if(sidebar) 16 else 12,col,i==page).apply {
                 gravity=if(sidebar) Gravity.START else Gravity.CENTER
             },if(sidebar) 0 else -1,-2,if(sidebar) 1f else 0f,if(sidebar) 12 else 4)
-            if(wide) nav.put(item,gap=8) else nav.put(item,0,-2,1f)
+            if(wide) nav.put(item,gap=if(shortRail) 4 else 8) else nav.put(item,0,-2,1f)
         }
         if(sidebar) {
 

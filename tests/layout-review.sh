@@ -22,3 +22,9 @@ capture 800x1100 1 no
 capture 1280x800 1 yes
 capture 320x720 1.5 no
 capture 720x360 1 no
+python3 - <<'PY'
+import xml.etree.ElementTree as ET
+nodes = ET.parse("layouts/720x360.xml").iter("node")
+labels = {node.get("text") for node in nodes}
+assert {"Overview","Apps","Gestures","Style"} <= labels, labels
+PY
